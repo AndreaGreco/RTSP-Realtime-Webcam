@@ -79,7 +79,7 @@ Non devi fidarti della mia parola: il progetto è open source, quindi chiunque p
 
 ### Verificare il download (opzionale)
 
-Le release successive alla 1.4.0 hanno un'[attestazione di build](https://github.com/AndreaGreco/RTSP-Realtime-Webcam/attestations) firmata: la prova che l'MSI è stato compilato da GitHub Actions a partire dai sorgenti di questo repository e non è stato modificato dopo. Si controlla con la [GitHub CLI](https://cli.github.com/):
+Dalla 1.5.0 ogni release ha un'[attestazione di build](https://github.com/AndreaGreco/RTSP-Realtime-Webcam/attestations) firmata: la prova che l'MSI è stato compilato da GitHub Actions a partire dai sorgenti di questo repository e non è stato modificato dopo. Si controlla con la [GitHub CLI](https://cli.github.com/):
 
 ```powershell
 gh attestation verify RT-VirtualCam-Setup.msi --repo AndreaGreco/RTSP-Realtime-Webcam
@@ -105,7 +105,7 @@ Non hai una telecamera RTSP e vuoi usare una semplice webcam USB? È un setup se
 
 1. Avvia **RTVirtualCamera.exe**.
 2. Inserisci l'URL RTSP e premi **Start Preview** per vederlo nel pannello.
-3. Premi **Start VCam**: comparirà *"RTSP Virtual Camera"* in Zoom/Teams/ecc.
+3. Premi **Start VCam**: comparirà *"RTSP Virtual Camera"* in Zoom/Teams/ecc., e il pannello mostra l'immagine che la camera virtuale sta inviando.
 
 ### Impostazioni
 

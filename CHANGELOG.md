@@ -9,9 +9,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-The saved camera addresses are now encrypted, the app shows what the virtual camera is sending, and the installer can be verified.
+## [1.5.0] - 2026-12-27
 
-> **Upgrade note:** the app and the virtual-camera DLL (`VirtualCamera.dll`) changed together. The MSI takes care of it (it stops the Frame Server for you); if you deploy by hand with `deploy_vcam.ps1`, close the app first, update both and restart the *Windows Camera Frame Server* service.
+The saved camera addresses are now encrypted, the app connects to the camera faster and shows what the virtual camera is sending, stopping and removing the virtual camera finally works, and the installer can be verified.
+
+> **Upgrade note:** the app and the virtual-camera DLL (`VirtualCamera.dll`) changed together. The MSI takes care of it (it stops the Frame Server for you); if you deploy by hand with `deploy_vcam.ps1`, close the app first, update both and restart the *Windows Camera Frame Server* service. At the first start after the update the app does some one-time cleanup: a camera kept registered is restarted once (to drop the old address), and one left behind by an older version after the option was turned off is removed.
 
 ### Added
 - **Confirmation before closing the app.** Closing the main window now asks first; Windows shutdown/logoff is not held up by the prompt.
@@ -22,7 +24,8 @@ The saved camera addresses are now encrypted, the app shows what the virtual cam
 ### Changed
 - **Camera addresses are now encrypted on disk.** The last-used address and the address history, which may contain the camera's user name and password, are stored in `settings.json` encrypted with Windows data protection (DPAPI) for the current Windows user. Existing settings are converted automatically at the first start. If you go back to an older version, you have to type the address again.
 - **The camera address no longer leaves the app.** It used to be passed to Windows as a property of the virtual camera, although it wasn't needed there; now only the app knows it. If you keep the camera registered when the app closes, it is restarted once at the first start after the update, to remove the old address: an app that is using it may lose the picture for a moment.
-- **New app icon**, with a simpler drawing at small sizes so it stays readable.
+- **New app icon**, with a simpler drawing at small sizes so it stays readable, now in every window.
+- **Clearer errors when the virtual camera can't start.** The message now includes the error code Windows returned (`HRESULT: 0x…`), so a report says what actually went wrong.
 - **Installer:** the feature names are now in English like the rest of the setup, and *Settings → Apps* shows the author as publisher.
 - **Lighter preview.** The picture is now converted directly at the size shown in the window (smoother scaling, less CPU with high-resolution cameras), and nothing is drawn while the app is minimized.
 - **FFmpeg updated to 9.1** (from 8.1.2). Brings the upstream fixes released since: RTSP no longer forwards credentials on a redirect to another host and limits the number of redirects; more robust H.264/HEVC decoding with packet loss and while catching up to live; GPU (d3d11va) surfaces are released earlier; HEVC software-decode deblocking artifacts fixed; plus a number of security fixes in the decoders and in the scaler.
@@ -211,6 +214,9 @@ First stable release. The receive pipeline is now a single, tunable FFmpeg user-
 - `PAUSED→RUNNING` transition (`SetStreamState`) returning `E_POINTER`.
 - Memory leak on Stop/Start cycle.
 
+[Unreleased]: https://github.com/AndreaGreco/RTSP-Realtime-Webcam/compare/1.5.0...HEAD
+[1.5.0]: https://github.com/AndreaGreco/RTSP-Realtime-Webcam/compare/1.4.0...1.5.0
+[1.4.0]: https://github.com/AndreaGreco/RTSP-Realtime-Webcam/compare/1.3.0...1.4.0
 [1.3.0]: https://github.com/AndreaGreco/RTSP-Realtime-Webcam/compare/1.2.1...1.3.0
 [1.2.1]: https://github.com/AndreaGreco/RTSP-Realtime-Webcam/compare/1.2.0...1.2.1
 [1.2.0]: https://github.com/AndreaGreco/RTSP-Realtime-Webcam/compare/1.1.0...1.2.0
