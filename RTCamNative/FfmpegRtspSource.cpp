@@ -573,6 +573,11 @@ void FfmpegRtspSource::DecodeLoop(std::string url, uint32_t targetW, uint32_t ta
 		bool haveClockBase = false;
 		int64_t ptsBaseMs = 0;
 		ULONGLONG wallBaseMs = 0;
+		// Previous presented-or-not frame, to tell a timestamp jump from a real lag.
+		constexpr int64_t kPtsJumpMs = 500;
+		bool havePrevPts = false;
+		int64_t prevPtsMs = 0;
+		ULONGLONG prevWallMs = 0;
 		bool skipToKeyframe = false;
 		bool afterFlush = false;
 		auto traceRecovery = [this](const wchar_t* phase) {
@@ -734,6 +739,29 @@ void FfmpegRtspSource::DecodeLoop(std::string url, uint32_t targetW, uint32_t ta
 					if (pts != AV_NOPTS_VALUE && streamTb.num > 0 && streamTb.den > 0)
 					{
 						const int64_t ptsMs = av_rescale_q(pts, streamTb, msTb);
+						// Timestamp discontinuity: between two consecutive frames the PTS
+						// went back, or ahead by more than the time that passed. Typical for
+						// RTSP when the camera's first RTCP sender report arrives (~1-2 s in)
+						// and libav re-bases the RTP timestamps on it: the lag looked like a
+						// sudden 2-3 s and triggered a needless keyframe resync (a freeze).
+						// Re-anchor instead. A real backlog never looks like this: there the
+						// PTS keeps advancing by one frame while the wall clock runs ahead.
+						if (haveClockBase && havePrevPts)
+						{
+							const int64_t ptsStep  = ptsMs - prevPtsMs;
+							const int64_t wallStep = (int64_t)(nowMs - prevWallMs);
+							if (ptsStep < -kPtsJumpMs || ptsStep > wallStep + kPtsJumpMs)
+							{
+								std::ostringstream oss;
+								oss << "FfmpegRtspSource::DecodeLoop - timestamp jump of " << ptsStep
+								    << " ms in " << wallStep << " ms; clock re-anchored";
+								DebugLog(oss.str().c_str());
+								haveClockBase = false;
+							}
+						}
+						prevPtsMs = ptsMs;
+						prevWallMs = nowMs;
+						havePrevPts = true;
 						if (!haveClockBase) { haveClockBase = true; ptsBaseMs = ptsMs; wallBaseMs = nowMs; }
 						const int64_t expectedMs = (int64_t)wallBaseMs + (ptsMs - ptsBaseMs);
 						lagMs = (int64_t)nowMs - expectedMs;
