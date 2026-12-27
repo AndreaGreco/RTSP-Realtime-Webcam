@@ -30,6 +30,7 @@ VCamConfig _config;
 bool _persistent;
 bool _isRegistered;
 bool _isStarted;
+bool _mfStarted; // MFStartup succeeded in the constructor (MFShutdown in the destructor)
 
 	static HRESULT CreateCamera(const std::wstring& title, bool persistent, IMFVirtualCamera** vcam);
 

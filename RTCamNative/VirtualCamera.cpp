@@ -3,13 +3,33 @@
 #include "Logger.h"
 #include <sstream>
 #include <shlobj.h>
+#include <mfapi.h>
 
 #pragma comment(lib, "shell32")
 #pragma comment(lib, "ole32")
+#pragma comment(lib, "mfplat")
 
 // ============================================================================
 // VirtualCamera Implementation
 // ============================================================================
+//
+// Media Foundation must be started (MFStartup) for as long as an IMFVirtualCamera
+// is used. Without it MFCreateVirtualCamera and Start still succeed, but Stop and
+// Remove fail with MF_E_SHUTDOWN (0xC00D3E85): the camera was never stopped or
+// removed by the app (a persistent one could not be removed at all, not even by
+// the uninstaller's --remove-camera). The app used to get MF started by the old
+// Media Foundation preview player; that call went away with it. MFStartup and
+// MFShutdown are reference counted, so each user pairs its own.
+
+namespace
+{
+	// Scoped MFStartup for the static RemovePersistent.
+	struct MfPlatformScope
+	{
+		const bool started = SUCCEEDED(MFStartup(MF_VERSION));
+		~MfPlatformScope() { if (started) MFShutdown(); }
+	};
+}
 
 VirtualCamera::VirtualCamera()
 	: _vcam(nullptr)
@@ -18,7 +38,16 @@ VirtualCamera::VirtualCamera()
 	, _persistent(false)
 	, _isRegistered(false)
 	, _isStarted(false)
+	, _mfStarted(false)
 {
+	HRESULT hr = MFStartup(MF_VERSION);
+	_mfStarted = SUCCEEDED(hr);
+	if (!_mfStarted)
+	{
+		std::ostringstream oss;
+		oss << "VirtualCamera - MFStartup failed: 0x" << std::hex << hr;
+		DebugLog(oss.str().c_str());
+	}
 }
 
 VirtualCamera::~VirtualCamera()
@@ -28,6 +57,9 @@ VirtualCamera::~VirtualCamera()
 		Detach();
 	else
 		UnregisterVirtualCamera();
+
+	if (_mfStarted)
+		MFShutdown();
 }
 
 HRESULT VirtualCamera::CreateCamera(const std::wstring& title, bool persistent, IMFVirtualCamera** vcam)
@@ -282,6 +314,7 @@ std::wstring VirtualCamera::OfflineImagePath()
 
 HRESULT VirtualCamera::RemovePersistent(const wchar_t* title)
 {
+	MfPlatformScope mf; // Remove() fails with MF_E_SHUTDOWN without it (see top of file)
 	IMFVirtualCamera* vcam = nullptr;
 	HRESULT hr = CreateCamera(title ? title : L"RTSP Virtual Camera", true, &vcam);
 	if (SUCCEEDED(hr))

@@ -60,6 +60,22 @@ HRESULT VCamMediaSource::SetupCameraSettings(IMFAttributes* attributes)
 	if (FAILED(attributes->GetUINT32(MF_VCAM_FPS_DEN, &_camera_config.fpsDen))) _camera_config.fpsDen = 1;
 	if (FAILED(attributes->GetUINT32(MF_VCAM_OVERLAY, &_camera_config.overlay))) _camera_config.overlay = 0;
 
+	// Unusable values count as missing: a 0 or over-4K geometry or a 0 fps would make
+	// Start fail (MF_E_INVALIDMEDIATYPE) or not fit the frame mapping.
+	if (_camera_config.width == 0 || _camera_config.height == 0
+		|| _camera_config.width > VCAM_FRAMES_MAX_WIDTH || _camera_config.height > VCAM_FRAMES_MAX_HEIGHT)
+	{
+		WINTRACE(L"VCamMediaSource::SetupCameraSettings - unusable geometry %ux%u, using 1920x1080",
+			_camera_config.width, _camera_config.height);
+		_camera_config.width = 1920;
+		_camera_config.height = 1080;
+	}
+	if (_camera_config.fpsNum == 0 || _camera_config.fpsDen == 0)
+	{
+		_camera_config.fpsNum = 30;
+		_camera_config.fpsDen = 1;
+	}
+
 	wil::unique_cotaskmem_string imageStr;
 	UINT32 imageLen = 0;
 	if (SUCCEEDED(attributes->GetAllocatedString(MF_VCAM_OFFLINE_IMAGE, &imageStr, &imageLen)) && imageLen > 0)
