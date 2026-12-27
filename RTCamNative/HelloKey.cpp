@@ -12,6 +12,8 @@
 #include <winrt/Windows.Security.Credentials.h>
 #include <winrt/Windows.Security.Cryptography.h>
 #include <winrt/Windows.Storage.Streams.h>
+#include <cstdio>
+#include "Logger.h"
 
 #pragma comment(lib, "windowsapp.lib")
 #pragma comment(lib, "user32.lib")
@@ -47,21 +49,42 @@ namespace
 	}
 
 	// Waits for a prompt to be answered. For a desktop app Windows may open it behind
-	// the other windows, so bring it to the front once it shows up.
+	// the other windows, so bring it to the front once it shows up (looked for during
+	// the first ~5 s).
+	//
+	// One Completed handler and an event, NOT repeated wait_for(): each wait_for()
+	// (and get()) assigns the operation's Completed handler, which WinRT allows only
+	// once. The second call threw E_ILLEGAL_DELEGATE_ASSIGNMENT after 100 ms, while
+	// the prompt stayed open: Windows Hello could never be turned on.
 	template <typename TOperation>
 	auto WaitForPrompt(TOperation const& operation)
 	{
-		for (int i = 0; i < 50; ++i) // up to ~5 s
+		winrt::handle done{ CreateEventW(nullptr, TRUE, FALSE, nullptr) };
+		if (!done)
+			winrt::throw_last_error();
+		const HANDLE event = done.get();
+		operation.Completed([event](auto&&, AsyncStatus) { SetEvent(event); });
+
+		int lookups = 50; // ~5 s at 100 ms
+		while (WaitForSingleObject(event, lookups > 0 ? 100 : INFINITE) != WAIT_OBJECT_0)
 		{
-			if (operation.wait_for(std::chrono::milliseconds(100)) != AsyncStatus::Started)
-				break;
+			if (lookups <= 0)
+				continue;
+			--lookups;
 			if (HWND prompt = FindWindowW(L"Credential Dialog Xaml Host", nullptr))
 			{
 				SetForegroundWindow(prompt);
-				break;
+				lookups = 0; // found: just wait for the answer
 			}
 		}
-		return operation.get();
+		return operation.GetResults();
+	}
+
+	void LogHelloError(const char* what, HRESULT hr)
+	{
+		char msg[160];
+		sprintf_s(msg, "VCam_HelloSign - %s: 0x%08X", what, (unsigned)hr);
+		DebugLog(msg);
 	}
 }
 
@@ -87,13 +110,19 @@ extern "C" {
 					kKeyName, KeyCredentialCreationOption::ReplaceExisting))
 				: KeyCredentialManager::OpenAsync(kKeyName).get();
 			if (key.Status() != KeyCredentialStatus::Success)
+			{
+				LogHelloError(createKey ? "create key: status" : "open key: status", (HRESULT)key.Status());
 				return ToStatus(key.Status());
+			}
 
 			auto data = CryptographicBuffer::CreateFromByteArray(
 				winrt::array_view<const uint8_t>(challenge, challenge + challengeLen));
 			KeyCredentialOperationResult result = WaitForPrompt(key.Credential().RequestSignAsync(data));
 			if (result.Status() != KeyCredentialStatus::Success)
+			{
+				LogHelloError("sign: status", (HRESULT)result.Status());
 				return ToStatus(result.Status());
+			}
 
 			auto bytes = result.Result();
 			if (bytes.Length() == 0 || bytes.Length() > capacity)
@@ -102,8 +131,14 @@ extern "C" {
 			*signatureLen = bytes.Length();
 			return HelloOk;
 		}
+		catch (winrt::hresult_error const& e)
+		{
+			LogHelloError("Windows Hello error", e.code());
+			return HelloFailed;
+		}
 		catch (...)
 		{
+			LogHelloError("unexpected exception", E_UNEXPECTED);
 			return HelloFailed;
 		}
 	}
