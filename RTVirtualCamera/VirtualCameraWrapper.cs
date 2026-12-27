@@ -308,6 +308,7 @@ namespace RTVirtualCamera
         /// <summary>
         /// Removes the persistent camera left registered by an earlier run (see
         /// SetPersistent). Blocking (Frame Server round trip): call off the UI thread.
+        /// True when it is gone, also when none was registered; false on a real failure.
         /// </summary>
         public static bool RemovePersistentCamera()
         {

@@ -677,10 +677,11 @@ namespace RTVirtualCamera
                 Settings.Current.Save();
             }
 
+            bool staleRemoved = false;
             Task<VCamStartResult> startTask = Task.Run(delegate ()
             {
                 if (removeStale)
-                    VirtualCameraWrapper.RemovePersistentCamera();
+                    staleRemoved = VirtualCameraWrapper.RemovePersistentCamera();
 
                 VirtualCameraWrapper cam = new VirtualCameraWrapper();
                 cam.SetCameraName(VirtualCameraWrapper.CameraName);
@@ -736,7 +737,8 @@ namespace RTVirtualCamera
             }
             VCamStartResult result = await startTask;
 
-            if (removeStale || (persistent && result.Outcome != VCamStartOutcome.Started))
+            // A stale camera's record is kept if removing it really failed (retried later).
+            if ((removeStale && staleRemoved) || (persistent && result.Outcome != VCamStartOutcome.Started))
             {
                 Settings.Current.PersistentCameraRegistered = false;
                 Settings.Current.PersistentCameraConfig = string.Empty;
@@ -894,9 +896,10 @@ namespace RTVirtualCamera
             {
                 bool removed = await Task.Run(() => VirtualCameraWrapper.RemovePersistentCamera());
                 System.Diagnostics.Debug.WriteLine("Stale persistent camera removed: " + removed);
-                // Cleared even on failure: most likely nothing was left to remove, and
-                // retrying on every launch would not help.
-                ClearPersistentCameraRecord();
+                // Cleared only once it is gone ("nothing to remove" counts as removed):
+                // after a real failure the record stays, so the next launch retries.
+                if (removed)
+                    ClearPersistentCameraRecord();
             }
             catch (Exception ex)
             {

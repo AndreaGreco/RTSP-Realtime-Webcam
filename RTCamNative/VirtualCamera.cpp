@@ -4,6 +4,7 @@
 #include <sstream>
 #include <shlobj.h>
 #include <mfapi.h>
+#include <mferror.h>
 
 #pragma comment(lib, "shell32")
 #pragma comment(lib, "ole32")
@@ -321,10 +322,17 @@ HRESULT VirtualCamera::RemovePersistent(const wchar_t* title)
 	{
 		hr = vcam->Remove();
 		vcam->Release();
+		// Remove() on a camera that was not registered (nothing left to remove) answers
+		// MF_E_INVALIDREQUEST; an existing one, started or stopped, is removed with S_OK.
+		// Report "nothing to remove" as success (S_FALSE), so the caller can tell it
+		// from a real failure and keep its record only for the latter.
+		if (hr == MF_E_INVALIDREQUEST)
+			hr = S_FALSE;
 	}
 
 	std::ostringstream oss;
-	oss << "VirtualCamera::RemovePersistent: 0x" << std::hex << hr;
+	oss << "VirtualCamera::RemovePersistent: 0x" << std::hex << hr
+	    << (hr == S_FALSE ? " (no camera registered)" : "");
 	DebugLog(oss.str().c_str());
 	return hr;
 }
