@@ -5,6 +5,7 @@
 #include <atomic>
 #include <functional>
 #include <limits>
+#include <mutex>
 
 // App-local P/Invoke ABI. Counters span reconnects until the next Start.
 struct ProducerStats
@@ -67,7 +68,8 @@ enum class ConnectionState : int
 //   - the virtual-camera producer (FfmpegExports): sink writes NV12 into the
 //     frame shared memory the Frame Server reads (Shared/VCamFrameChannel.h);
 //   - the preview (FfmpegPreviewPlayer): sink renders NV12 into the WinForms panel.
-// They never run at the same time (the preview stops when the camera starts), so a
+// They never run at the same time: starting the camera hands the preview's open
+// session over to the producer (SwitchToTarget), or the preview stops first, so a
 // single RTSP connection is open at a time.
 //
 // One background thread owns the whole decode loop and reconnects on its own if
@@ -113,6 +115,14 @@ public:
 	// the virtual-camera producer uses this to decode into the shared-memory slot.
 	bool Start(const std::wstring& rtspUrl, uint32_t targetWidth, uint32_t targetHeight,
 	           uint32_t fpsNum, uint32_t fpsDen, FrameTarget target);
+
+	// Hands a running session over to a FrameTarget without closing the connection:
+	// the preview's open RTSP session becomes the virtual-camera producer, with no
+	// reconnect and no gap. Only if running and w x h equal the size it was started
+	// with (the slot geometry); otherwise false and `target` is left untouched. Once it
+	// returns true the previous FrameSink is never called again (the decode thread
+	// delivers each frame under the same lock). The per-session counters restart.
+	bool SwitchToTarget(FrameTarget& target, uint32_t w, uint32_t h);
 
 	// Signals the decode thread (interrupting any blocking libav call) and joins it.
 	void Stop();
@@ -236,4 +246,8 @@ private:
 	std::atomic<int> _activeTransport{ 0 }; // 0 none, 1 UDP, 2 TCP (see ActiveTransport)
 	FrameSink _sink;       // preview path (intermediate NV12 buffer + callback)
 	FrameTarget _target;   // producer path (direct write); exactly one of the two is set
+	// Guards _sink/_target while running: held by the decode thread while it delivers a
+	// frame, and by SwitchToTarget while it swaps them.
+	std::mutex _destLock;
+	uint32_t _targetW = 0, _targetH = 0; // size the session was started with
 };

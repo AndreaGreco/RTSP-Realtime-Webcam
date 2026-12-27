@@ -175,7 +175,7 @@ namespace RTVirtualCamera
         // RTSP stream in-process and pushes NV12 frames to the Frame Server via the
         // frame shared memory. See FfmpegExports.cpp.
         [DllImport("RTCamNative.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
-        private static extern int VCam_StartFfmpegProducer(string url, uint width, uint height, uint fpsNum, uint fpsDen);
+        private static extern int VCam_StartFfmpegProducer(string url, uint width, uint height, uint fpsNum, uint fpsDen, IntPtr previewPlayer);
 
         [DllImport("RTCamNative.dll", CallingConvention = CallingConvention.Cdecl)]
         private static extern int VCam_StopFfmpegProducer();
@@ -436,15 +436,23 @@ namespace RTVirtualCamera
         /// Starts the user-space FFmpeg producer: the app decodes the RTSP stream and
         /// streams NV12 frames to the Frame Server via shared memory. Call after Start()
         /// succeeds. width/height must match the VCamConfig sent.
+        /// previewPlayer: the preview's native handle (VideoPlayerWrapper.NativeHandle),
+        /// or IntPtr.Zero. If the preview is playing the same URL at the same size its
+        /// open connection is taken over (no reconnect) and the preview stops;
+        /// handedOver then reports it. Otherwise a new connection is opened.
         /// </summary>
-        public bool StartFfmpegProducer(string url, uint width, uint height, uint fpsNum, uint fpsDen)
+        public bool StartFfmpegProducer(string url, uint width, uint height, uint fpsNum, uint fpsDen,
+            IntPtr previewPlayer, out bool handedOver)
         {
+            handedOver = false;
             if (disposed) throw new ObjectDisposedException(nameof(VirtualCameraWrapper));
             lock (producerLock)
             {
                 if (producerOwner != null && producerOwner != producerToken)
                     return false;
-                bool started = VCam_StartFfmpegProducer(url, width, height, fpsNum, fpsDen) == 0;
+                int result = VCam_StartFfmpegProducer(url, width, height, fpsNum, fpsDen, previewPlayer);
+                bool started = result >= 0;
+                handedOver = result == 1;
                 producerOwner = started ? producerToken : null;
                 return started;
             }

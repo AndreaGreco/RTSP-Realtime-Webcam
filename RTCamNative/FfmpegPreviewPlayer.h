@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <string>
 #include <atomic>
+#include <memory>
 #include "FfmpegRtspSource.h"
 #include "Nv12PanelRenderer.h"
 
@@ -94,24 +95,32 @@ public:
 
 	void updateVideoPosition() {} // GDI path re-reads the client rect each frame
 
+	// Gives the running preview session (its open RTSP connection and decode thread)
+	// to the virtual-camera producer, which from now on receives the frames through
+	// `target` (FfmpegRtspSource::SwitchToTarget). Only if playing `url` at w x h;
+	// otherwise null, `target` untouched and the preview keeps running. On success the
+	// preview is stopped (renderer included) and ready to play again with a new core.
+	std::shared_ptr<FfmpegRtspSource> handOff(const std::wstring& url, uint32_t w, uint32_t h,
+	                                          FfmpegRtspSource::FrameTarget& target);
+
 	bool getIsPlaying() const { return _playing.load(); }
 	bool getIsPaused()  const { return false; }
 
 	// Which RTSP transport is actually carrying the preview's frames right now:
 	// 0 = not connected, 1 = UDP, 2 = TCP (see FfmpegRtspSource::ActiveTransport).
-	int getActiveTransport() const { return _source.ActiveTransport(); }
+	int getActiveTransport() const { return source()->ActiveTransport(); }
 
 	// Measured received video bitrate in bits/s (0 until measured / disconnected).
-	long long getBitrateBps() const { return (long long)_source.BitrateBps(); }
+	long long getBitrateBps() const { return (long long)source()->BitrateBps(); }
 
 	// Live connection state (see FfmpegRtspSource::State and friends); the optional
 	// outputs receive the attempt / disconnect counters and the last AVERROR code.
 	int getConnectionState(uint32_t* attemptOut, uint32_t* disconnectsOut, int* lastErrorOut) const
 	{
-		if (attemptOut)     *attemptOut     = _source.ConnectAttempt();
-		if (disconnectsOut) *disconnectsOut = _source.Disconnects();
-		if (lastErrorOut)   *lastErrorOut   = _source.LastError();
-		return (int)_source.State();
+		if (attemptOut)     *attemptOut     = source()->ConnectAttempt();
+		if (disconnectsOut) *disconnectsOut = source()->Disconnects();
+		if (lastErrorOut)   *lastErrorOut   = source()->LastError();
+		return (int)source()->State();
 	}
 
 private:
@@ -127,7 +136,11 @@ private:
 
 	ConnectionInfo _connInfo; // filled by initialize() from the FFmpeg probe
 
-	FfmpegRtspSource _source;
+	// The decode core. shared_ptr, read/replaced atomically (std::atomic_load/store):
+	// handOff() gives the running session away to the virtual-camera producer while
+	// the UI timer may be polling the getters above from another thread.
+	std::shared_ptr<FfmpegRtspSource> _source = std::make_shared<FfmpegRtspSource>();
+	std::shared_ptr<FfmpegRtspSource> source() const { return std::atomic_load(&_source); }
 	std::atomic<bool> _playing{ false };
 
 	Nv12PanelRenderer _renderer; // draws into the panel on its own thread

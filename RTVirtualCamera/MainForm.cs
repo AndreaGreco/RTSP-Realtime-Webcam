@@ -29,6 +29,9 @@ namespace RTVirtualCamera
         // toggle label (Start/Stop Preview); mutually exclusive with isVCamRunning because
         // the preview and the virtual-camera producer share the single RTSP decode core.
         private bool isPreviewRunning = false;
+        // Source the running preview has open (set with isPreviewRunning): starting the
+        // camera on the same source takes that connection over.
+        private string previewPath;
         private StreamInfo streamInfo;
 
         // Live diagnostics timer for the side panel. The panel itself (statsPanel with
@@ -643,18 +646,28 @@ namespace RTVirtualCamera
         // only handed back to the UI thread as a field once fully started.
         private async Task StartVirtualCameraAsync()
         {
-            SourceProbeResult probe = await ProbeSourceWithTimeoutAsync(pathTextBox.Text);
-            if (!probe.Success)
-            {
-                ShowFriendlyError(AppStrings.Get("Source_Unavailable_Title"), probe.UserMessage, probe.TechnicalDetails);
-                return;
-            }
+            string sourceUrl = pathTextBox.Text ?? string.Empty;
 
-            ApplyStreamInfo(probe.Streams);
-            ApplyConnectionInfo(probe);
+            // The preview already has this source open and probed: the camera takes its
+            // connection over (no probe, no new connection, no gap). Otherwise probe first.
+            bool reusePreview = isPreviewRunning && previewPath != null
+                && string.Equals(previewPath, sourceUrl, StringComparison.Ordinal)
+                && streamInfo.width > 0 && streamInfo.height > 0;
+            if (!reusePreview)
+            {
+                SourceProbeResult probe = await ProbeSourceWithTimeoutAsync(sourceUrl);
+                if (!probe.Success)
+                {
+                    ShowFriendlyError(AppStrings.Get("Source_Unavailable_Title"), probe.UserMessage, probe.TechnicalDetails);
+                    return;
+                }
+
+                ApplyStreamInfo(probe.Streams);
+                ApplyConnectionInfo(probe);
+            }
+            IntPtr previewToReuse = reusePreview ? videoPlayer.NativeHandle : IntPtr.Zero;
 
             VCamConfig config = new VCamConfig();
-            string sourceUrl = pathTextBox.Text ?? string.Empty;
             config.Width = streamInfo.width;
             config.Height = streamInfo.height;
             config.FpsNum = streamInfo.fpsNum;
@@ -707,10 +720,16 @@ namespace RTVirtualCamera
 
                 // The Frame Server never opens the RTSP source itself — the app decodes with
                 // FFmpeg and streams frames to it. Start the user-space producer now that the
-                // camera is running, then stop the preview (they share the single decode core).
+                // camera is running: it takes the preview's open connection over when it can
+                // (the preview then stops by itself); otherwise the preview is stopped first,
+                // so only one RTSP connection is ever open.
+                if (previewToReuse == IntPtr.Zero)
+                    videoPlayer.Stop();
                 bool producer = cam.StartFfmpegProducer(
-                    sourceUrl, config.Width, config.Height, config.FpsNum, config.FpsDen);
-                videoPlayer.Stop();
+                    sourceUrl, config.Width, config.Height, config.FpsNum, config.FpsDen,
+                    previewToReuse, out bool handedOver);
+                System.Diagnostics.Debug.WriteLine("FFmpeg producer: " + (handedOver ? "took the preview's connection" : "new connection"));
+                videoPlayer.Stop(); // no-op when handed over
 
                 return new VCamStartResult { Outcome = VCamStartOutcome.Started, Camera = cam, ProducerStarted = producer };
             });
@@ -1055,6 +1074,7 @@ namespace RTVirtualCamera
             }
 
             ApplyStreamInfo(result.Streams);
+            previewPath = path;
             isPreviewRunning = true;
             return true;
         }

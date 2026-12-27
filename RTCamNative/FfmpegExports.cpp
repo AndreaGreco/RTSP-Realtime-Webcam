@@ -11,6 +11,9 @@
 #include "FfmpegRtspSource.h"
 #include "FrameChannelWriter.h"
 #include "Nv12PanelRenderer.h"
+#include "FfmpegPreviewPlayer.h"
+#include "Logger.h"
+#include <memory>
 
 extern "C" {
 #include <libavutil/avutil.h>
@@ -73,7 +76,11 @@ namespace
 	} g_trace;
 
 	// Destroy the producer before its writer and renderer.
-	FfmpegRtspSource g_producer;
+	// shared_ptr, read/replaced atomically: VCam_StartFfmpegProducer may adopt the
+	// preview's running session (FfmpegPreviewPlayer::handOff) instead of opening a
+	// new connection, while the UI timer polls the getters below.
+	std::shared_ptr<FfmpegRtspSource> g_producer = std::make_shared<FfmpegRtspSource>();
+	std::shared_ptr<FfmpegRtspSource> Producer() { return std::atomic_load(&g_producer); }
 
 	// Planes of the slot currently being written (decode thread only, between
 	// acquire and release).
@@ -86,13 +93,19 @@ extern "C" {
 
 	// Starts (or restarts) the user-space RTSP→NV12→shared-memory producer.
 	// width/height must match the VCamConfig geometry sent to the Frame Server.
-	// Returns 0 on success, -1 on failure.
+	// preview (optional, may be null): the app's preview player. If it is playing the
+	// same URL at the same size, its open session is taken over (no new connection, no
+	// reconnect, no gap) and the preview is stopped; otherwise a new connection is
+	// opened and the caller stops the preview itself.
+	// Returns 0 when a new connection was opened, 1 when the preview session was taken
+	// over, -1 on failure.
 	__declspec(dllexport) int VCam_StartFfmpegProducer(
-		const wchar_t* url, uint32_t width, uint32_t height, uint32_t fpsNum, uint32_t fpsDen)
+		const wchar_t* url, uint32_t width, uint32_t height, uint32_t fpsNum, uint32_t fpsDen,
+		FfmpegPreviewPlayer* preview)
 	{
 		if (!url) return -1;
 		std::lock_guard<std::mutex> lock(g_lifecycle);
-		g_producer.Stop();
+		Producer()->Stop();
 		g_liveView.Stop();
 		g_liveView.SetWindow(nullptr);
 		g_writer.Close();
@@ -106,12 +119,12 @@ extern "C" {
 		{
 			target.traceRecovery = [](const wchar_t* phase)
 			{
-				const auto stats = g_producer.Stats();
+				const auto stats = Producer()->Stats();
 				wchar_t message[384];
 				swprintf_s(message, L"RTVCAM recovery phase=%ls qpc=%lld driftMs=%.0f decoded=%llu "
 					L"published=%llu recoveryDrops=%llu failed=%llu packets=%llu disconnects=%u",
 					phase, g_trace.Now(), stats.driftMs, stats.decoded, stats.published,
-					stats.recoveryDrops, stats.failed, stats.skippedPackets, g_producer.Disconnects());
+					stats.recoveryDrops, stats.failed, stats.skippedPackets, Producer()->Disconnects());
 				EventWriteString(g_trace.handle, 0, 0, message);
 			};
 		}
@@ -158,13 +171,22 @@ extern "C" {
 			return committed;
 		};
 
-		return g_producer.Start(std::wstring(url), width, height, fpsNum, fpsDen, std::move(target)) ? 0 : -1;
+		if (preview)
+		{
+			if (std::shared_ptr<FfmpegRtspSource> adopted = preview->handOff(std::wstring(url), width, height, target))
+			{
+				std::atomic_store(&g_producer, std::move(adopted));
+				return 1;
+			}
+			DebugLog("VCam_StartFfmpegProducer - preview not reusable (stopped, other URL or size); new connection");
+		}
+		return Producer()->Start(std::wstring(url), width, height, fpsNum, fpsDen, std::move(target)) ? 0 : -1;
 	}
 
 	__declspec(dllexport) int VCam_StopFfmpegProducer()
 	{
 		std::lock_guard<std::mutex> lock(g_lifecycle);
-		g_producer.Stop();
+		Producer()->Stop();
 		g_trace.Disable();
 		g_writer.Close();
 		g_liveView.Stop();
@@ -179,7 +201,7 @@ extern "C" {
 	__declspec(dllexport) void VCam_SetLiveViewWindow(HWND hwnd)
 	{
 		std::lock_guard<std::mutex> lock(g_lifecycle);
-		if (hwnd && g_producer.IsRunning())
+		if (hwnd && Producer()->IsRunning())
 		{
 			g_liveView.SetWindow(hwnd);
 			g_liveView.SetMaxFps(kLiveViewMaxFps);
@@ -194,8 +216,8 @@ extern "C" {
 
 	__declspec(dllexport) int VCam_GetProducerStats(ProducerStats* stats)
 	{
-		if (!stats || !g_producer.IsRunning()) return -1;
-		*stats = g_producer.Stats();
+		if (!stats || !Producer()->IsRunning()) return -1;
+		*stats = Producer()->Stats();
 		return 0;
 	}
 
@@ -204,8 +226,8 @@ extern "C" {
 	__declspec(dllexport) int VCam_GetFfmpegProducerFrames(uint64_t* framesOut)
 	{
 		if (!framesOut) return -1;
-		if (!g_producer.IsRunning()) { *framesOut = 0; return -1; }
-		*framesOut = g_producer.Stats().published;
+		if (!Producer()->IsRunning()) { *framesOut = 0; return -1; }
+		*framesOut = Producer()->Stats().published;
 		return 0;
 	}
 
@@ -213,7 +235,7 @@ extern "C" {
 	// or no producer.
 	__declspec(dllexport) int VCam_IsFfmpegProducerHardware()
 	{
-		return (g_producer.IsRunning() && g_producer.IsHardware()) ? 1 : 0;
+		return (Producer()->IsRunning() && Producer()->IsHardware()) ? 1 : 0;
 	}
 
 	// Process-wide FFmpeg engine options, set from the app's settings dialog. They
@@ -270,13 +292,13 @@ extern "C" {
 	// 0 = not connected, 1 = UDP, 2 = TCP. Definitive even in Auto mode.
 	__declspec(dllexport) int VCam_GetActiveTransport()
 	{
-		return g_producer.IsRunning() ? g_producer.ActiveTransport() : 0;
+		return Producer()->IsRunning() ? Producer()->ActiveTransport() : 0;
 	}
 
 	// Measured received video bitrate in bits/s (0 if no producer / not yet measured).
 	__declspec(dllexport) long long VCam_GetFfmpegProducerBitrate()
 	{
-		return g_producer.IsRunning() ? (long long)g_producer.BitrateBps() : 0;
+		return Producer()->IsRunning() ? (long long)Producer()->BitrateBps() : 0;
 	}
 
 	// Live connection state of the producer (FfmpegRtspSource::ConnectionState as
@@ -288,10 +310,10 @@ extern "C" {
 	__declspec(dllexport) int VCam_GetProducerConnectionState(
 		uint32_t* attemptOut, uint32_t* disconnectsOut, int* lastErrorOut)
 	{
-		if (attemptOut)     *attemptOut     = g_producer.IsRunning() ? g_producer.ConnectAttempt() : 0;
-		if (disconnectsOut) *disconnectsOut = g_producer.IsRunning() ? g_producer.Disconnects()    : 0;
-		if (lastErrorOut)   *lastErrorOut   = g_producer.IsRunning() ? g_producer.LastError()      : 0;
-		return g_producer.IsRunning() ? (int)g_producer.State() : (int)ConnectionState::Idle;
+		if (attemptOut)     *attemptOut     = Producer()->IsRunning() ? Producer()->ConnectAttempt() : 0;
+		if (disconnectsOut) *disconnectsOut = Producer()->IsRunning() ? Producer()->Disconnects()    : 0;
+		if (lastErrorOut)   *lastErrorOut   = Producer()->IsRunning() ? Producer()->LastError()      : 0;
+		return Producer()->IsRunning() ? (int)Producer()->State() : (int)ConnectionState::Idle;
 	}
 
 	// Version string of the FFmpeg libraries actually loaded (e.g. "9.1"), for the

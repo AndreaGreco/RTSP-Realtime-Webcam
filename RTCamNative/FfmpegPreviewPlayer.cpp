@@ -83,7 +83,7 @@ int FfmpegPreviewPlayer::play()
 			OnFrame(y, sy, uv, suv, fw, fh);
 		};
 
-	if (!_source.Start(_url, w, h, _streamInfo.fpsNum, _streamInfo.fpsDen, sink))
+	if (!source()->Start(_url, w, h, _streamInfo.fpsNum, _streamInfo.fpsDen, sink))
 	{
 		DebugLog("FfmpegPreviewPlayer::play - failed to start decode core");
 		_renderer.Stop(); // unwind the render thread we just started
@@ -94,6 +94,24 @@ int FfmpegPreviewPlayer::play()
 	return 0;
 }
 
+std::shared_ptr<FfmpegRtspSource> FfmpegPreviewPlayer::handOff(const std::wstring& url, uint32_t w, uint32_t h,
+                                                               FfmpegRtspSource::FrameTarget& target)
+{
+	if (!_playing.load() || !_hasStreamInfo || url != _url
+		|| w != _streamInfo.width || h != _streamInfo.height)
+		return nullptr;
+
+	std::shared_ptr<FfmpegRtspSource> running = source();
+	if (!running->SwitchToTarget(target, w, h))
+		return nullptr;
+	// From here OnFrame is never called again: the renderer can go.
+	std::atomic_store(&_source, std::make_shared<FfmpegRtspSource>());
+	_playing.store(false);
+	_renderer.Stop();
+	DebugLog("FfmpegPreviewPlayer::handOff - preview session given to the virtual camera");
+	return running;
+}
+
 int FfmpegPreviewPlayer::pause()
 {
 	// The preview has no clock to pause; MainForm never calls this in the live flow.
@@ -102,7 +120,7 @@ int FfmpegPreviewPlayer::pause()
 
 int FfmpegPreviewPlayer::stop()
 {
-	_source.Stop();       // joins the decode thread — no more OnFrame after this
+	source()->Stop();       // joins the decode thread — no more OnFrame after this
 	_playing.store(false);
 	_renderer.Stop();     // then the render thread; releases the GDI objects/scaler
 	return 0;
@@ -130,7 +148,7 @@ int FfmpegPreviewPlayer::getPreviewStats(PreviewStats* pStats)
 	if (!pStats)
 		return E_INVALIDARG;
 
-	const auto stats = _source.Stats();
+	const auto stats = source()->Stats();
 	pStats->receivedFrames = stats.decoded;
 	pStats->renderedFrames = _renderer.RenderedFrames();
 	pStats->droppedFrames = stats.recoveryDrops + stats.failed;

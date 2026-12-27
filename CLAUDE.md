@@ -269,9 +269,15 @@ accumulating unbounded latency — the failure mode that a previous MF-based pre
 (reading ~130 fps from a 30 fps source with growing drift).
 
 The same `FfmpegRtspSource` core serves both the preview and the virtual-camera producer, each
-with its own destination (preview: `FrameSink`; producer: `FrameTarget`); they never run at the same time (the preview stops when the camera
-starts; while the camera runs the panel shows the producer's live view instead, tapped from the
-slots it writes), so only one RTSP connection is open at a time. Reconnection is built into the decode
+with its own destination (preview: `FrameSink`; producer: `FrameTarget`); they never run at the same time (while the camera runs the panel
+shows the producer's live view instead, tapped from the slots it writes), so only one RTSP connection
+is open at a time. **Starting the camera takes the preview's connection over** when the preview is
+playing the same URL at the same size: `MainForm` skips the probe and passes the preview handle to
+`VCam_StartFfmpegProducer`, `FfmpegPreviewPlayer::handOff` → `FfmpegRtspSource::SwitchToTarget` swaps
+the destination from the preview's sink to the slot target between two frames (`_destLock`, held while
+a frame is delivered), and the producer adopts that same source object (both sides hold it as a
+`shared_ptr`, read with `std::atomic_load` because the UI timer polls it). No reconnect, no gap.
+Otherwise (no preview, other URL/size) the preview is stopped first and a new connection is opened. Reconnection is built into the decode
 loop: on a stream break it sleeps 1s (`kReconnectDelayMs`, interruptible) and retries
 `avformat_open_input` until `Stop()`.
 

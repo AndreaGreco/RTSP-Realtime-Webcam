@@ -322,8 +322,31 @@ bool FfmpegRtspSource::StartThread(const std::wstring& rtspUrl, uint32_t targetW
 	avformat_network_init();
 
 	std::string url = ToUtf8(rtspUrl);
+	_targetW = targetWidth;
+	_targetH = targetHeight;
 	_running.store(true);
 	_thread = std::thread(&FfmpegRtspSource::DecodeLoop, this, url, targetWidth, targetHeight);
+	return true;
+}
+
+bool FfmpegRtspSource::SwitchToTarget(FrameTarget& target, uint32_t w, uint32_t h)
+{
+	if (!_running.load() || _stop.load() || !target.acquire || !target.release
+		|| w != _targetW || h != _targetH)
+		return false;
+
+	{
+		std::lock_guard<std::mutex> lock(_destLock); // waits for a frame being delivered
+		_sink = nullptr;
+		_target = std::move(target);
+	}
+	// A new consumer: its counters start now (connection state/transport carry on).
+	_framesDecoded.store(0);
+	_published.store(0);
+	_recoveryDrops.store(0);
+	_failed.store(0);
+	_skippedPackets.store(0);
+	DebugLog("FfmpegRtspSource::SwitchToTarget - session handed over, connection kept");
 	return true;
 }
 
@@ -347,13 +370,14 @@ void FfmpegRtspSource::Stop()
 void FfmpegRtspSource::DecodeLoop(std::string url, uint32_t targetW, uint32_t targetH)
 {
 	// Direct-target mode (producer): frames are written straight into the caller's
-	// destination (the shared-memory slot), so no intermediate buffer is needed.
-	const bool directTarget = (bool)_target.acquire;
+	// destination (the shared-memory slot), so no intermediate buffer is needed. A
+	// preview session can switch to it later (SwitchToTarget), never the other way.
+	const bool startsDirect = (bool)_target.acquire;
 
 	// NV12 destination frame for the sink path (preview), sized to the target once
 	// for the whole session. Not allocated in direct-target mode.
 	AVFrame* nv12 = nullptr;
-	if (!directTarget)
+	if (!startsDirect)
 	{
 		nv12 = av_frame_alloc();
 		if (!nv12 ||
@@ -365,8 +389,9 @@ void FfmpegRtspSource::DecodeLoop(std::string url, uint32_t targetW, uint32_t ta
 		}
 	}
 	// Wrapper AVFrame describing the target's planes for the zero-intermediate GPU
-	// download (see below); its data is reset per frame.
-	AVFrame* targetFrame = directTarget ? av_frame_alloc() : nullptr;
+	// download (see below); its data is reset per frame. Allocated for a preview
+	// session too, in case it is handed over to the producer.
+	AVFrame* targetFrame = av_frame_alloc();
 
 	// Hardware decode (d3d11va / DXVA): create the GPU device once for the whole
 	// session. When attached to the decoder, H.264/H.265 decode runs on the GPU and
@@ -580,7 +605,9 @@ void FfmpegRtspSource::DecodeLoop(std::string url, uint32_t targetW, uint32_t ta
 		ULONGLONG prevWallMs = 0;
 		bool skipToKeyframe = false;
 		bool afterFlush = false;
+		// Never called while delivering a frame (_destLock is not recursive).
 		auto traceRecovery = [this](const wchar_t* phase) {
+			std::lock_guard<std::mutex> lock(_destLock);
 			if (_target.traceRecovery) _target.traceRecovery(phase);
 		};
 		bool catchingUp = false;        // level 1 active: decode but don't present
@@ -866,7 +893,10 @@ void FfmpegRtspSource::DecodeLoop(std::string url, uint32_t targetW, uint32_t ta
 					};
 
 					bool produced = false;
-					if (directTarget)
+					// Deliver under _destLock: SwitchToTarget may swap the destination
+					// between two frames, never during one.
+					std::lock_guard<std::mutex> destLock(_destLock);
+					if (_target.acquire)
 					{
 						// Producer: write straight into the caller's slot, no intermediate
 						// NV12 buffer and no extra memcpy.
