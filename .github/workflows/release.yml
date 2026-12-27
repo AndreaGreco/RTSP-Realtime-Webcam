@@ -112,6 +112,27 @@ jobs:
           name: msi
           path: dist
 
+      # A re-tagged release already exists: the release action below updates it and
+      # replaces same-named files, but never removes the others, so an MSI from the
+      # previous build (e.g. under an old name) would stay next to the new one and
+      # confuse users. Delete every asset this build does not publish.
+      - name: Remove stale assets from an existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if names=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' 2>/dev/null); then
+            while IFS= read -r name; do
+              [ -z "$name" ] && continue
+              if [ "$name" != "$MSI_NAME" ] && [ "$name" != "$MSI_NAME.sha256" ]; then
+                echo "Deleting stale asset: $name"
+                gh release delete-asset "$TAG" "$name" --repo "$GITHUB_REPOSITORY" --yes
+              fi
+            done <<< "$names"
+          else
+            echo "No existing release for $TAG"
+          fi
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
