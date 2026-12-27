@@ -22,7 +22,7 @@ After every rebuild of `VirtualCamera.dll`, run the deploy script (self-elevates
 .\VirtualCamera\deploy_vcam.ps1 -DllPath ".\bin\x64\Debug\VirtualCamera.dll"
 ```
 
-The DLL must be registered from a folder accessible to all users — **not under `C:\Users\...`** — because the Frame Server runs as *Local Service*; a path under your user profile causes `E_ACCESSDENIED` on `IMFVirtualCamera::Start`. `deploy_vcam.ps1` handles this itself: it copies `$DllPath` (the normal repo build output, under `C:\Users\...`) to `$DeployDir` (default `C:\Projects\RTVirtualCamera`, override with `-DeployDir`) and registers that copy instead. `unregister_vcam.ps1` defaults to the same deployed path.
+The DLL must be registered from a folder accessible to all users — **not under `C:\Users\...`** — because the Frame Server runs as *Local Service*; a path under your user profile causes `E_ACCESSDENIED` on `IMFVirtualCamera::Start`. `deploy_vcam.ps1` handles this itself: it copies `$DllPath` (the normal repo build output, under `C:\Users\...`) to `$DeployDir` (default `C:\Projects\RTVirtualCamera`, override with `-DeployDir`) and registers that copy instead. `unregister_vcam.ps1` defaults to the same deployed path. Close `RTVirtualCamera.exe` before deploying: while its camera runs the app process has `VirtualCamera.dll` loaded too (see the in-process activation invariant), so the copy fails.
 
 To automate after build: add to `VirtualCamera` project → **Post-Build Event**:
 ```
@@ -286,7 +286,14 @@ Every blocking libav call in the decode loop is bounded twice:
   `avformat_find_stream_info` (2×) and every `av_read_frame` (1×); libav polls the callback every
   ~100 ms inside all its network waits, so the bound holds regardless of option names. A read
   aborted by the watchdog returns `AVERROR_EXIT` and is treated as a drop. There is also a
-  decoded-frame stall check (packets arriving but no decoded frame for 2× socket timeout ⇒ drop).
+  decoded-frame stall check (packets arriving but no decoded frame for 2× socket timeout ⇒ drop),
+  except while a keyframe is legitimately awaited (before the first frame of a connection, or
+  during a keyframe resync): then the window is the **keyframe wait**, 2× the camera's GOP + 1 s
+  (at least the normal window, at most 30 s). RTSP/SDP/SPS don't carry the GOP, so it is
+  measured (PTS distance of two consecutive keyframe packets) and remembered per URL for the
+  process (`LearnedGopMs`), so reconnects and the next session use it; before any measurement it
+  is 10 s. Without this, a GOP longer than 2× socket timeout aborted every attempt before its
+  first keyframe.
   `Probe()` uses the same mechanism with its own deadline (2× socket timeout).
 
 Connection state is published for the UI (`ConnectionState`: `Idle`/`Connecting`/`Streaming`/
@@ -413,6 +420,7 @@ Notes:
 - **CLSID** `{3CAD447D-F283-4AF4-A3B2-6F5363309F52}` must match in `VirtualCamera/`, `RTCamNative/`, and the registry. Never change it in only one place.
 - **Attribute GUIDs** (`MF_VCAM_WIDTH`, `MF_VCAM_HEIGHT`, `MF_VCAM_FPS_NUM`, `MF_VCAM_FPS_DEN`, `MF_VCAM_OVERLAY`, `MF_VCAM_OFFLINE_IMAGE`) are defined in `Shared/VCamConfig.h` and included by both C++ projects — single definition. Retired GUIDs are listed there and must never be reused (`{A3C1E7B2-…}` was the source URL; the DLL deletes it from its own attributes in case a camera left by 1.4.0 still carries the real URL).
 - **`IMFVirtualCamera::Start` also activates the source in the CALLER's process** (current Windows 11 builds, before the Frame Server): `Activator::ActivateObject` / `SetupCameraSettings` run inside `RTVirtualCamera.exe` as the interactive user, where creating any `Global\` object is denied. Activation must therefore **never fail** over the frame mapping or the frame-ready event: a failed `FrameChannelReader::EnsureMapped` is traced and ignored, the reader then serves no frame (`IsReady()` false → offline frame) and `MediaStream::StartTransition` retries. Returning an error there makes `Start` fail with `E_FAIL` (0x80004005) and nothing shows in the Frame Server trace (the regression of 2c35303).
+- **Media Foundation must be started while an `IMFVirtualCamera` is used.** `VirtualCamera` calls `MFStartup` in its constructor (`MFShutdown` in the destructor), `RemovePersistent` scopes its own. Without it `MFCreateVirtualCamera` and `Start` still succeed, but `Stop`/`Remove` fail with `MF_E_SHUTDOWN` (0xC00D3E85): the camera is never stopped or removed (it was so from 1.0.0 to 1.4.0, after the MF preview player that used to start MF was removed).
 - **Config attrs must be set BEFORE `IMFVirtualCamera::Start()`**. The Frame Server reads them in `Activator::ActivateObject()` → `SetupCameraSettings()`. Attributes set after `Start()` are not re-read.
 - **`SetBlob` is NOT reliably forwarded** by the Frame Server to `Initialize()`. Only `SetString` and `SetUINT32` are safe — hence individual attribute calls.
 - **DLL path constraint**: `VirtualCamera.dll` must be in a publicly accessible folder (not under `C:\Users\...`), because the Frame Server runs as Local Service.

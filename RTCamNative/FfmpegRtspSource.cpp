@@ -5,6 +5,7 @@
 #include <sstream>
 #include <cstring>
 #include <atomic>
+#include <mutex>
 
 extern "C" {
 #include <libavformat/avformat.h>
@@ -80,6 +81,29 @@ namespace
 		case RtspTransport::Tcp: return "tcp";
 		default:                 return "udp+tcp";
 		}
+	}
+
+	// Keyframe interval (GOP) learned from the stream. RTSP/SDP and the SPS do not
+	// carry it (only ONVIF GovLength does, a separate service), so it is measured:
+	// the PTS distance between two consecutive keyframes. Remembered per URL for
+	// the process, so a reconnect, a resync and the next session (preview →
+	// virtual camera) wait for the next keyframe as long as THIS camera needs.
+	// Only one connection is open at a time, so one entry is enough.
+	std::mutex  g_gopLock;
+	std::string g_gopUrl;
+	int64_t     g_gopMs = 0; // 0 = not measured yet
+
+	int64_t LearnedGopMs(const std::string& url)
+	{
+		std::lock_guard<std::mutex> lock(g_gopLock);
+		return (g_gopUrl == url) ? g_gopMs : 0;
+	}
+
+	void StoreLearnedGopMs(const std::string& url, int64_t gopMs)
+	{
+		std::lock_guard<std::mutex> lock(g_gopLock);
+		g_gopUrl = url;
+		g_gopMs = gopMs;
 	}
 
 	// Decoder pixel-format negotiation: pick the D3D11 hardware surface when the
@@ -566,7 +590,28 @@ void FfmpegRtspSource::DecodeLoop(std::string url, uint32_t targetW, uint32_t ta
 		// Decoded-frame stall detector: packets may keep arriving while the decoder
 		// emits nothing (e.g. UDP losing every keyframe, or a source that only sends
 		// RTCP). Treat "no decoded frame for 2× the socket timeout" as a dead stream.
+		//
+		// Except while a keyframe is legitimately awaited: before the first frame of
+		// a connection, and while resyncing (skipToKeyframe), nothing CAN decode until
+		// the next keyframe, a whole GOP away. With the short window alone, a GOP
+		// longer than 2× the socket timeout aborted every attempt before its first
+		// keyframe (endless reconnects), turned each resync into a full reconnect,
+		// and in Auto flipped a working transport. The keyframe wait comes from the
+		// camera's own GOP, measured on this stream (see LearnedGopMs): 2 GOPs plus
+		// 1 s of margin. Before any measurement (first connection to this URL) it is
+		// kKeyframeWaitUnknownMs, enough for the long GOPs of "smart" codecs. A silent
+		// connection is still caught at 1× the socket timeout by the read watchdog,
+		// so this does not slow down the UDP→TCP fallback.
+		constexpr ULONGLONG kKeyframeWaitUnknownMs = 10000;
+		constexpr ULONGLONG kKeyframeWaitMaxMs     = 30000;
 		const ULONGLONG frameStallMs = (ULONGLONG)socketTimeoutMs * 2;
+		auto keyframeWaitFor = [frameStallMs](int64_t gopMs) -> ULONGLONG {
+			ULONGLONG w = gopMs > 0 ? (ULONGLONG)gopMs * 2 + 1000 : kKeyframeWaitUnknownMs;
+			if (w > kKeyframeWaitMaxMs) w = kKeyframeWaitMaxMs;
+			return w > frameStallMs ? w : frameStallMs;
+		};
+		ULONGLONG keyframeStallMs = keyframeWaitFor(LearnedGopMs(url));
+		int64_t lastKeyPtsMs = INT64_MIN; // GOP measurement: previous keyframe of this connection
 		ULONGLONG lastFrameTick = GetTickCount64();
 		int lossError = 0; // the error that ended this connection (0 = Stop())
 
@@ -585,9 +630,12 @@ void FfmpegRtspSource::DecodeLoop(std::string url, uint32_t targetW, uint32_t ta
 				lossError = (r == AVERROR_EXIT) ? AVERROR(ETIMEDOUT) : r;
 				break; // reconnect
 			}
-			if (GetTickCount64() - lastFrameTick > frameStallMs)
+			const bool awaitingKeyframe = !lastAttemptGotFrame || skipToKeyframe;
+			if (GetTickCount64() - lastFrameTick > (awaitingKeyframe ? keyframeStallMs : frameStallMs))
 			{
-				DebugLog("FfmpegRtspSource::DecodeLoop - packets but no decoded frame within stall window; reconnecting");
+				DebugLog(awaitingKeyframe
+					? "FfmpegRtspSource::DecodeLoop - packets but no keyframe within the keyframe wait; reconnecting"
+					: "FfmpegRtspSource::DecodeLoop - packets but no decoded frame within stall window; reconnecting");
 				av_packet_unref(pkt);
 				lossError = AVERROR(ETIMEDOUT);
 				break; // reconnect
@@ -596,6 +644,32 @@ void FfmpegRtspSource::DecodeLoop(std::string url, uint32_t targetW, uint32_t ta
 			{
 				av_packet_unref(pkt);
 				continue;
+			}
+
+			// GOP measurement: PTS distance between two consecutive keyframes.
+			// Implausible values (PTS jumps, a single-keyframe stream) are ignored.
+			if ((pkt->flags & AV_PKT_FLAG_KEY) && pkt->pts != AV_NOPTS_VALUE
+				&& streamTb.num > 0 && streamTb.den > 0)
+			{
+				const int64_t keyPtsMs = av_rescale_q(pkt->pts, streamTb, msTb);
+				if (lastKeyPtsMs != INT64_MIN)
+				{
+					const int64_t gopMs = keyPtsMs - lastKeyPtsMs;
+					if (gopMs >= 100 && gopMs <= 60000)
+					{
+						const int64_t prevGopMs = LearnedGopMs(url);
+						// Log only real changes (>10%), not per-keyframe jitter.
+						if (prevGopMs <= 0 || gopMs * 10 > prevGopMs * 11 || gopMs * 11 < prevGopMs * 10)
+						{
+							std::ostringstream oss;
+							oss << "FfmpegRtspSource::DecodeLoop - keyframe interval measured: " << gopMs << " ms";
+							DebugLog(oss.str().c_str());
+						}
+						StoreLearnedGopMs(url, gopMs);
+						keyframeStallMs = keyframeWaitFor(gopMs);
+					}
+				}
+				lastKeyPtsMs = keyPtsMs;
 			}
 
 			// Bitrate meter: count this video packet, publish once per ~1s window.
