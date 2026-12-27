@@ -11,7 +11,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 The saved camera addresses are now encrypted, the app shows what the virtual camera is sending, and the installer can be verified.
 
-> **Upgrade note:** the app and `VCamSampleSource.dll` changed together. The MSI takes care of it (it stops the Frame Server for you); if you deploy by hand with `deploy_vcam.ps1`, update both and restart the *Windows Camera Frame Server* service.
+> **Upgrade note:** the app and the virtual-camera DLL (`VirtualCamera.dll`) changed together. The MSI takes care of it (it stops the Frame Server for you); if you deploy by hand with `deploy_vcam.ps1`, close the app first, update both and restart the *Windows Camera Frame Server* service.
 
 ### Added
 - **Confirmation before closing the app.** Closing the main window now asks first; Windows shutdown/logoff is not held up by the prompt.
@@ -28,6 +28,9 @@ The saved camera addresses are now encrypted, the app shows what the virtual cam
 - **FFmpeg updated to 9.1** (from 8.1.2). Brings the upstream fixes released since: RTSP no longer forwards credentials on a redirect to another host and limits the number of redirects; more robust H.264/HEVC decoding with packet loss and while catching up to live; GPU (d3d11va) surfaces are released earlier; HEVC software-decode deblocking artifacts fixed; plus a number of security fixes in the decoders and in the scaler.
 
 ### Fixed
+- **Faster connection to the IP camera.** Before the first picture of a connection the engine has to wait for a keyframe, and many cameras send one only every 1–4 s. That wait was taken for a dead stream after twice the socket timeout, so the first attempt was often dropped and a new connection started: about 2–3 s more at every start, and with long keyframe intervals (or a short socket timeout) the connection never started at all. The engine now measures how often the camera sends a keyframe and waits accordingly (10 s at most before the first measurement); a camera that goes silent is still detected after the socket timeout. The first picture now usually comes at the first attempt, in about 1.5 s.
+- **Stopping and removing the virtual camera.** Since 1.0.0 *Stop VCam* and closing the app did not really stop or remove the camera (Windows answered `MF_E_SHUTDOWN`): it only went away because the app closed. Above all, a camera kept registered with *Keep the camera registered when the app closes* could not be removed, neither by turning the option off nor by uninstalling. Both work now. If a camera is still left behind by an older version: turn the option on, start and stop the virtual camera once, then turn the option off. The camera is then removed.
+- **Invalid camera settings.** A resolution of 0 or larger than 4K, or a frame rate of 0, no longer makes the virtual camera fail to start: it falls back to 1080p at 30 fps.
 - **Blocked or lost stops.** Closing or restarting the virtual camera could wait forever for an event, and quick start/stop sequences could overlap; starts, stops and frame delivery are now serialized.
 - **Invalid frames.** If a conversion or copy failed, a frame with leftover contents could be delivered. Failed frames are now discarded, and a GPU error falls back to the software path.
 - **Mixed frames after a restart.** Restarting the camera while a frame was being written can no longer publish a frame from the previous session.
