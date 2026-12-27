@@ -20,7 +20,7 @@ Open `RTVirtualCamera.sln` and build in **x64**. The three binaries land in the 
 | `RTCamNative.dll` | `RTCamNative/` (C++↔C# bridge, preview) |
 | `RTVirtualCamera.exe` | `RTVirtualCamera/` (WinForms UI) |
 
-`Setup/` produces `RT-VirtualCam-Setup.msi`.
+`Setup/` produces `RTSP-Realtime-Webcam-Setup.msi`; the release workflow publishes it as `RTSP-Realtime-Webcam-Setup-<tag>.msi`.
 
 There is no CLI build command; this is a Visual Studio solution only. Target: `.NET Framework 4.8` (C#), C++17 (C++), all x64.
 

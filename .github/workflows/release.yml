@@ -12,6 +12,9 @@ env:
   # RTCamNative pulls FFmpeg (LGPL) via vcpkg; cache built packages in the GitHub
   # Actions cache (first run pays the ~30 min FFmpeg build, later runs restore it).
   VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
+  # Published installer name, versioned with the tag (the WiX build itself writes
+  # RTSP-Realtime-Webcam-Setup.msi; "Find MSI" renames it).
+  MSI_NAME: RTSP-Realtime-Webcam-Setup-${{ github.ref_name }}.msi
 
 jobs:
   build:
@@ -49,8 +52,10 @@ jobs:
         id: msi
         shell: pwsh
         run: |
-          $msi = Get-ChildItem -Recurse -Filter 'RT-VirtualCam-Setup.msi' | Select-Object -First 1
+          $msi = Get-ChildItem -Recurse -Filter 'RTSP-Realtime-Webcam-Setup.msi' | Select-Object -First 1
           if (-not $msi) { throw 'MSI non trovato dopo la build' }
+          # Versioned name for the release asset (e.g. RTSP-Realtime-Webcam-Setup-1.5.0.msi).
+          $msi = Rename-Item -LiteralPath $msi.FullName -NewName $env:MSI_NAME -PassThru
           # SHA256 next to the MSI, in the sha256sum format ("<hash>  <file>"), so a
           # download can be checked with Get-FileHash or sha256sum -c.
           $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $msi.FullName).Hash.ToLowerInvariant()
@@ -77,7 +82,7 @@ jobs:
 
   # Signed proof that this exact MSI was built by this workflow from this commit.
   # Separate job: no build step or third-party action runs with the signing permissions.
-  # Check with: gh attestation verify RT-VirtualCam-Setup.msi --repo <owner>/<repo>
+  # Check with: gh attestation verify RTSP-Realtime-Webcam-Setup-<version>.msi --repo <owner>/<repo>
   attest:
     needs: build
     runs-on: ubuntu-latest
@@ -94,7 +99,7 @@ jobs:
       - name: Attest build provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
-          subject-path: dist/RT-VirtualCam-Setup.msi
+          subject-path: dist/${{ env.MSI_NAME }}
 
   publish:
     needs: [build, attest]
@@ -112,6 +117,6 @@ jobs:
         with:
           fail_on_unmatched_files: true
           files: |
-            dist/RT-VirtualCam-Setup.msi
-            dist/RT-VirtualCam-Setup.msi.sha256
+            dist/${{ env.MSI_NAME }}
+            dist/${{ env.MSI_NAME }}.sha256
           body: ${{ needs.build.outputs.changes }}

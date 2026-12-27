@@ -57,7 +57,7 @@ Gratuito e open source, un unico MSI self-contained, senza account e senza cloud
 
 ## Installazione (MSI)
 
-### ⬇️ [**Scarica `RT-VirtualCam-Setup.msi`**](https://github.com/AndreaGreco/RTSP-Realtime-Webcam/releases/latest)
+### ⬇️ [**Scarica `RTSP-Realtime-Webcam-Setup-<versione>.msi`**](https://github.com/AndreaGreco/RTSP-Realtime-Webcam/releases/latest)
 
 File unico, self-contained — include il runtime .NET 10, quindi non serve installare nient'altro prima.
 
@@ -82,7 +82,7 @@ Non devi fidarti della mia parola: il progetto è open source, quindi chiunque p
 Dalla 1.5.0 ogni release ha un'[attestazione di build](https://github.com/AndreaGreco/RTSP-Realtime-Webcam/attestations) firmata: la prova che l'MSI è stato compilato da GitHub Actions a partire dai sorgenti di questo repository e non è stato modificato dopo. Si controlla con la [GitHub CLI](https://cli.github.com/):
 
 ```powershell
-gh attestation verify RT-VirtualCam-Setup.msi --repo AndreaGreco/RTSP-Realtime-Webcam
+gh attestation verify RTSP-Realtime-Webcam-Setup-1.5.0.msi --repo AndreaGreco/RTSP-Realtime-Webcam
 ```
 
 ### Disinstallazione

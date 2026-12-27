@@ -1,7 +1,8 @@
 <Project Sdk="WixToolset.Sdk/7.0.0">
   <PropertyGroup>
-    <!-- MSI filename: RT-VirtualCam-Setup.msi (default would be the project name, Setup). -->
-    <OutputName>RT-VirtualCam-Setup</OutputName>
+    <!-- MSI filename: RTSP-Realtime-Webcam-Setup.msi (default would be the project name, Setup).
+         The release workflow adds the version from the tag: RTSP-Realtime-Webcam-Setup-1.5.0.msi. -->
+    <OutputName>RTSP-Realtime-Webcam-Setup</OutputName>
 	<AcceptEula>wix7</AcceptEula>
   </PropertyGroup>
   <ItemGroup>
