@@ -126,9 +126,6 @@
   <data name="Button_StopPreview" xml:space="preserve">
     <value>Ferma Anteprima</value>
   </data>
-  <data name="Button_Browse" xml:space="preserve">
-    <value>Sfoglia</value>
-  </data>
   <data name="Button_StartVCam" xml:space="preserve">
     <value>Avvia</value>
   </data>
@@ -155,15 +152,6 @@
   </data>
   <data name="Settings_AutoStart" xml:space="preserve">
     <value>Avvia automaticamente la camera virtuale all'avvio</value>
-  </data>
-  <data name="Settings_EngineSection" xml:space="preserve">
-    <value>Motore di ricezione</value>
-  </data>
-  <data name="Settings_Engine_MediaFoundation" xml:space="preserve">
-    <value>Media Foundation (Frame Server — funziona anche ad app chiusa)</value>
-  </data>
-  <data name="Settings_Engine_Ffmpeg" xml:space="preserve">
-    <value>FFmpeg (user-space — attivo solo con l'app aperta)</value>
   </data>
   <data name="Source_Missing_Title" xml:space="preserve">
     <value>Sorgente mancante</value>
@@ -220,7 +208,7 @@
     <value>GetVideoStreamInfo non ha restituito stream video.</value>
   </data>
   <data name="Probe_COM_Message" xml:space="preserve">
-    <value>Media Foundation ha rifiutato l'apertura della sorgente.</value>
+    <value>L&apos;apertura della sorgente non Ã¨ riuscita per un errore di sistema.</value>
   </data>
   <data name="Probe_SEH_Message" xml:space="preserve">
     <value>Il componente nativo ha generato un errore interno durante il probe.</value>
@@ -247,7 +235,7 @@
     <value>Windows non ha accettato la registrazione della camera virtuale.</value>
   </data>
   <data name="VirtualCamera_RegisterFail_Details" xml:space="preserve">
-    <value>Verificare che VCamSampleSource.dll sia registrata, che il sistema supporti le virtual camera e che Media Foundation sia disponibile.</value>
+    <value>Verificare che l&apos;app sia installata correttamente (il componente della camera virtuale, VirtualCamera.dll, deve essere registrato) e che questa versione di Windows supporti le camere virtuali (Windows 11).</value>
   </data>
   <data name="VirtualCamera_StartFail_Title" xml:space="preserve">
     <value>Avvio camera virtuale non riuscito</value>
@@ -256,7 +244,7 @@
     <value>La camera virtuale è stata registrata ma non è riuscita ad avviarsi.</value>
   </data>
   <data name="VirtualCamera_StartFail_Details" xml:space="preserve">
-    <value>Possibili cause: flusso RTSP non più disponibile, formato negoziato non supportato oppure errore interno Media Foundation.</value>
+    <value>Windows non ha avviato la camera virtuale. Riprovare; se continua a non funzionare, reinstallare l&apos;app o riavviare Windows. Il codice qui sotto identifica l&apos;errore.</value>
   </data>
   <data name="Info_Title" xml:space="preserve">
     <value>Informazione</value>
@@ -381,7 +369,7 @@ Codice sorgente e licenza: vedi il repository del progetto.</value>
     <value>Quanto attendere sul socket RTSP prima di rinunciare (millisecondi).</value>
   </data>
   <data name="OptHelp_sockettimeout_Body" xml:space="preserve">
-    <value>Corrisponde a stimeout di FFmpeg. Limita quanto una connessione bloccata attende prima che il motore riprovi, e quanto un tentativo UDP morto attende prima che Auto ripieghi su TCP. Troppo basso può interrompere una sorgente lenta ma viva; troppo alto fa attendere di più una sorgente davvero morta prima della riconnessione.</value>
+    <value>Corrisponde all&apos;opzione timeout RTSP di FFmpeg. Limita quanto una connessione bloccata attende prima che il motore riprovi, e quanto un tentativo UDP morto attende prima che Auto ripieghi su TCP. Troppo basso puÃ² interrompere una sorgente lenta ma viva; troppo alto fa attendere di piÃ¹ una sorgente davvero morta prima della riconnessione.</value>
   </data>
   <data name="OptHelp_reorder_Tip" xml:space="preserve">
     <value>Quanti pacchetti RTP fuori ordine trattenere prima di scartarli.</value>

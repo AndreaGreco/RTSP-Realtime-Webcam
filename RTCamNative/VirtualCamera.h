@@ -40,7 +40,7 @@ public:
 	// Set the friendly name of the virtual camera
 	void SetCameraName(const wchar_t* name);
 
-	// Set the full configuration (URL, resolution, fps, format) to be sent to
+	// Set the configuration (resolution, fps, overlay) to be sent to
 	// the Frame Server. Must be called before Register()+Start().
 	void SetConfig(const VCamConfig& config);
 

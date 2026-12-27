@@ -370,7 +370,13 @@ HRESULT MediaStream::StartTransition(IMFMediaType* type)
 		if (!_deliveryTimer)
 			_deliveryTimer = CreateThreadpoolTimer(&MediaStream::DeliveryTimerThunk, this, nullptr);
 		RETURN_HR_IF_NULL(E_OUTOFMEMORY, _deliveryTimer);
-		_frameReadyEvent = FrameChannelReader::Instance().FrameReadyEvent();
+		// Activation may not have produced a usable mapping (header busy): retry
+		// once a consumer actually opens the stream. Only when not ready, so a
+		// running producer's header is never re-stamped (reset) here.
+		auto& reader = FrameChannelReader::Instance();
+		if (!reader.IsReady() && !reader.EnsureMapped(_videoWidth, _videoHeight, _hintFpsNum, _hintFpsDen))
+			WINTRACE(L"MediaStream::Start - frame mapping still not ready, offline frame only");
+		_frameReadyEvent = reader.FrameReadyEvent();
 		if (_frameReadyEvent && !_frameWait)
 			_frameWait = CreateThreadpoolWait(&MediaStream::FrameReadyWaitThunk, this, nullptr);
 
@@ -495,7 +501,6 @@ HRESULT MediaStream::SetVideoConfig(UINT32 width, UINT32 height, UINT32 fpsNum, 
 
 HRESULT MediaStream::SetRuntimeContext(const StreamRuntimeContext& context)
 {
-	_generation = context.config.generation;
 	_overlayEnabled = context.config.overlay != 0;
 	{
 		// Under _lock: the delivery path (Generate) reads it.

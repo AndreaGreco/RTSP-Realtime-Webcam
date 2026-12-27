@@ -654,12 +654,11 @@ namespace RTVirtualCamera
             ApplyConnectionInfo(probe);
 
             VCamConfig config = new VCamConfig();
-            config.RtspUrl = pathTextBox.Text ?? string.Empty;
+            string sourceUrl = pathTextBox.Text ?? string.Empty;
             config.Width = streamInfo.width;
             config.Height = streamInfo.height;
             config.FpsNum = streamInfo.fpsNum;
             config.FpsDen = streamInfo.fpsDen;
-            config.Format = streamInfo.subtype;
             config.Overlay = Settings.Current.FrameCounterOverlay ? 1u : 0u;
 
             // Persistent camera (system lifetime): a later run re-attaches to the one left
@@ -709,7 +708,7 @@ namespace RTVirtualCamera
                 // FFmpeg and streams frames to it. Start the user-space producer now that the
                 // camera is running, then stop the preview (they share the single decode core).
                 bool producer = cam.StartFfmpegProducer(
-                    config.RtspUrl, config.Width, config.Height, config.FpsNum, config.FpsDen);
+                    sourceUrl, config.Width, config.Height, config.FpsNum, config.FpsDen);
                 videoPlayer.Stop();
 
                 return new VCamStartResult { Outcome = VCamStartOutcome.Started, Camera = cam, ProducerStarted = producer };
@@ -750,7 +749,7 @@ namespace RTVirtualCamera
                     ShowFriendlyError(
                         AppStrings.Get("VirtualCamera_RegisterFail_Title"),
                         AppStrings.Get("VirtualCamera_RegisterFail_Message"),
-                        AppStrings.Get("VirtualCamera_RegisterFail_Details"));
+                        WithHResult(AppStrings.Get("VirtualCamera_RegisterFail_Details"), result.Camera));
                     await DisposeCameraAsync(result.Camera);
                     return;
 
@@ -758,7 +757,7 @@ namespace RTVirtualCamera
                     ShowFriendlyError(
                         AppStrings.Get("VirtualCamera_StartFail_Title"),
                         AppStrings.Get("VirtualCamera_StartFail_Message"),
-                        AppStrings.Get("VirtualCamera_StartFail_Details"));
+                        WithHResult(AppStrings.Get("VirtualCamera_StartFail_Details"), result.Camera));
                     await DisposeCameraAsync(result.Camera);
                     return;
             }
@@ -775,7 +774,7 @@ namespace RTVirtualCamera
             }
 
             virtualCamera = result.Camera;
-            RememberSuccessfulUrl(config.RtspUrl);
+            RememberSuccessfulUrl(sourceUrl);
             ShowVCamPanel(result.ProducerStarted);
 
             isVCamRunning = true;
@@ -1241,6 +1240,15 @@ namespace RTVirtualCamera
             }
 
             return AppStrings.Get("Path_Invalid");
+        }
+
+        // Appends the HRESULT Media Foundation returned (Register/Start), so a failure
+        // report carries the real code instead of only the generic hint.
+        private static string WithHResult(string details, VirtualCameraWrapper cam)
+        {
+            if (cam == null || cam.LastHResult == 0)
+                return details;
+            return details + Environment.NewLine + string.Format("HRESULT: 0x{0:X8}", cam.LastHResult);
         }
 
         private static void ShowFriendlyError(string title, string message, string technicalDetails = null)

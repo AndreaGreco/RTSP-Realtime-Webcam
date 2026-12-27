@@ -34,7 +34,6 @@ public:
 		_format(GUID_NULL),
 		_videoWidth(1920),
 		_videoHeight(1080),
-		_videoStride(0),
 		_hintFpsNum(30),
 		_hintFpsDen(1)
 	{
@@ -118,10 +117,8 @@ private:
 
 	UINT32 _videoWidth;
 	UINT32 _videoHeight;
-	UINT32 _videoStride;  // bytes per row of the actual RTSP output (may include padding)
 	UINT32 _hintFpsNum;   // fps numerator from app-side VCamConfig (default 30)
 	UINT32 _hintFpsDen;   // fps denominator from app-side VCamConfig (default 1)
-	UINT64 _generation = 0;
 
 	// Fallback frame generator (synthetic frame shown before the first real frame
 	// arrives, or whenever the app producer's heartbeat is stale).

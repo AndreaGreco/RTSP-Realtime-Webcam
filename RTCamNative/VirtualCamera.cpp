@@ -100,10 +100,9 @@ HRESULT VirtualCamera::RegisterVirtualCamera()
 		}
 	};
 
-	// Never the real URL: it may contain the camera's credentials, and these attributes
-	// leave the app (Frame Server, media source attributes). The DLL only needs a
-	// non-empty value, as the "source configured" marker; the app opens the stream itself.
-	setAttr(_vcam->SetString(MF_VCAM_RTSP_URL, L"configured"), "SetString(RTSP_URL)");
+	// No source URL: the app opens the stream itself (FFmpeg) and the URL may carry
+	// credentials. The DLL needs no "source configured" marker either (the retired
+	// MF_VCAM_RTSP_URL, Shared/VCamConfig.h): it always sets the camera up.
 	setAttr(_vcam->SetUINT32(MF_VCAM_WIDTH,    _config.width),   "SetUINT32(WIDTH)");
 	setAttr(_vcam->SetUINT32(MF_VCAM_HEIGHT,   _config.height),  "SetUINT32(HEIGHT)");
 	setAttr(_vcam->SetUINT32(MF_VCAM_FPS_NUM,  _config.fpsNum),  "SetUINT32(FPS_NUM)");
@@ -368,9 +367,9 @@ extern "C" {
 		if (vcam)
 		{
 			HRESULT hr = vcam->RestartVirtualCamera();
-			return SUCCEEDED(hr) ? 0 : -1;
+			return SUCCEEDED(hr) ? 0 : (int)hr;
 		}
-		return -1;
+		return (int)E_POINTER;
 	}
 
 	__declspec(dllexport) void DetachVCam(VirtualCamera* vcam)
@@ -408,9 +407,9 @@ extern "C" {
 		if (vcam)
 		{
 			HRESULT hr = vcam->RegisterVirtualCamera();
-			return SUCCEEDED(hr) ? 0 : -1;
+			return SUCCEEDED(hr) ? 0 : (int)hr;
 		}
-		return -1;
+		return (int)E_POINTER;
 	}
 
 	__declspec(dllexport) int StartVCam(VirtualCamera* vcam)
@@ -418,9 +417,9 @@ extern "C" {
 		if (vcam)
 		{
 			HRESULT hr = vcam->StartVirtualCamera();
-			return SUCCEEDED(hr) ? 0 : -1;
+			return SUCCEEDED(hr) ? 0 : (int)hr;
 		}
-		return -1;
+		return (int)E_POINTER;
 	}
 
 	__declspec(dllexport) int StopVCam(VirtualCamera* vcam)
@@ -428,9 +427,9 @@ extern "C" {
 		if (vcam)
 		{
 			HRESULT hr = vcam->StopVirtualCamera();
-			return SUCCEEDED(hr) ? 0 : -1;
+			return SUCCEEDED(hr) ? 0 : (int)hr;
 		}
-		return -1;
+		return (int)E_POINTER;
 	}
 
 	__declspec(dllexport) int UnregisterVCam(VirtualCamera* vcam)
@@ -438,9 +437,9 @@ extern "C" {
 		if (vcam)
 		{
 			HRESULT hr = vcam->UnregisterVirtualCamera();
-			return SUCCEEDED(hr) ? 0 : -1;
+			return SUCCEEDED(hr) ? 0 : (int)hr;
 		}
-		return -1;
+		return (int)E_POINTER;
 	}
 
 	__declspec(dllexport) bool IsVCamRegistered(VirtualCamera* vcam)

@@ -48,9 +48,6 @@
     <ClInclude Include="resource.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="IVCamConfiguration.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="CameraSessionConfig.h">
       <Filter>Header Files</Filter>
     </ClInclude>

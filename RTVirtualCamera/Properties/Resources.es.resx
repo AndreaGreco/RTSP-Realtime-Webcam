@@ -126,9 +126,6 @@
   <data name="Button_StopPreview" xml:space="preserve">
     <value>Detener vista previa</value>
   </data>
-  <data name="Button_Browse" xml:space="preserve">
-    <value>Examinar</value>
-  </data>
   <data name="Button_StartVCam" xml:space="preserve">
     <value>Iniciar VCam</value>
   </data>
@@ -211,7 +208,7 @@
     <value>GetVideoStreamInfo no devolvió ningún flujo de vídeo.</value>
   </data>
   <data name="Probe_COM_Message" xml:space="preserve">
-    <value>Media Foundation rechazó abrir la fuente.</value>
+    <value>No se pudo abrir la fuente por un error del sistema.</value>
   </data>
   <data name="Probe_SEH_Message" xml:space="preserve">
     <value>El componente nativo generó un error interno durante el sondeo.</value>
@@ -238,7 +235,7 @@
     <value>Windows no aceptó el registro de la cámara virtual.</value>
   </data>
   <data name="VirtualCamera_RegisterFail_Details" xml:space="preserve">
-    <value>Compruebe que VCamSampleSource.dll esté registrada, que el sistema admita cámaras virtuales y que Media Foundation esté disponible.</value>
+    <value>Compruebe que la aplicaciÃ³n estÃ© instalada correctamente (el componente de la cÃ¡mara virtual, VirtualCamera.dll, debe estar registrado) y que esta versiÃ³n de Windows admita cÃ¡maras virtuales (Windows 11).</value>
   </data>
   <data name="VirtualCamera_StartFail_Title" xml:space="preserve">
     <value>Error al iniciar la cámara virtual</value>
@@ -247,7 +244,7 @@
     <value>La cámara virtual se registró pero no pudo iniciarse.</value>
   </data>
   <data name="VirtualCamera_StartFail_Details" xml:space="preserve">
-    <value>Posibles causas: flujo RTSP no disponible, formato negociado no compatible o error interno de Media Foundation.</value>
+    <value>Windows no iniciÃ³ la cÃ¡mara virtual. Vuelva a intentarlo; si sigue fallando, reinstale la aplicaciÃ³n o reinicie Windows. El cÃ³digo de abajo identifica el error.</value>
   </data>
   <data name="Info_Title" xml:space="preserve">
     <value>Información</value>
@@ -372,7 +369,7 @@ Código fuente y licencia: ver el repositorio del proyecto.</value>
     <value>Cuánto esperar en el socket RTSP antes de rendirse (milisegundos).</value>
   </data>
   <data name="OptHelp_sockettimeout_Body" xml:space="preserve">
-    <value>Corresponde a stimeout de FFmpeg. Limita cuánto se bloquea una conexión estancada antes de que el motor reintente, y cuánto espera un intento UDP muerto antes de que Auto pase a TCP. Demasiado bajo puede abortar una fuente lenta pero viva; demasiado alto hace que una fuente realmente muerta cuelgue más antes de reconectar.</value>
+    <value>Corresponde a la opciÃ³n timeout de RTSP de FFmpeg. Limita cuÃ¡nto se bloquea una conexiÃ³n estancada antes de que el motor reintente, y cuÃ¡nto espera un intento UDP muerto antes de que Auto pase a TCP. Demasiado bajo puede abortar una fuente lenta pero viva; demasiado alto hace que una fuente realmente muerta cuelgue mÃ¡s antes de reconectar.</value>
   </data>
   <data name="OptHelp_reorder_Tip" xml:space="preserve">
     <value>Cuántos paquetes RTP fuera de orden retener antes de descartarlos.</value>

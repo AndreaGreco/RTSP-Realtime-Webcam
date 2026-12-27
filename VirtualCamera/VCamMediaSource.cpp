@@ -8,22 +8,20 @@
  *  1. MFCreateVirtualCamera()
  *       Registra la camera nel sistema. La DLL NON viene ancora caricata.
  *
-  *  2. IMFVirtualCamera::SetString/SetUINT32()   [in RTCamNative/VirtualCamera.cpp]
- *       Salva URL RTSP + width/height/fps come MF attributes sull'oggetto
- *       IMFVirtualCamera. Devono essere chiamati PRIMA di Start().
+ *  2. IMFVirtualCamera::SetUINT32()/SetString()   [in RTCamNative/VirtualCamera.cpp]
+ *       Salva width/height/fps/overlay e il percorso dell'immagine offline come
+ *       MF attributes sull'oggetto IMFVirtualCamera, PRIMA di Start(). Mai l'URL
+ *       della sorgente: la apre solo l'app (FFmpeg).
  *
- *  3. IMFVirtualCamera::Start()
- *       Trigger principale. Il Frame Server (svchost.exe):
- *         a) Carica VCamSampleSource.dll nel suo processo
- *         b) Crea il COM object tramite DllGetClassObject → IClassFactory
- *         c) Chiama MediaSource::Initialize(attributes)  ← qui sotto
- *         d) Invia MF_FRAMESERVER_VCAMEVENT_EXTENDED_SOURCE_INITIALIZE
- *            al VcamStartCallback registrato dall'app
+ *  3. IMFVirtualCamera::Start()   (nessuna callback)
+ *       Il Frame Server (svchost.exe) carica VirtualCamera.dll e crea l'Activator
+ *       tramite DllGetClassObject → IClassFactory.
  *
  *  LATO FRAME SERVER (svchost.exe, processo di sistema):
  *  ──────────────────────────────────────────────────────
-  *  4. Activator::ActivateObject() + VCamMediaSource::Initialize()  ← QUESTO FILE
- *       La config viene letta dall'activator e poi applicata alla source/agli stream.
+ *  4. Activator::ActivateObject() → SetupCameraSettings() + Initialize()  ← QUESTO FILE
+ *       Legge la config dagli attributi, crea la shared memory dei frame e la
+ *       applica alla source e agli stream.
  *
  *  5. Quando Zoom/Teams/Windows Camera apre la virtual camera:
  *       Frame Server chiama MediaSource::Start()
@@ -52,20 +50,10 @@ HRESULT VCamMediaSource::SetupCameraSettings(IMFAttributes* attributes)
 {
 	RETURN_HR_IF_NULL(E_POINTER, attributes);
 
-	const UINT64 nextGeneration = _camera_config.generation + 1;
 	_camera_config = {};
-	_camera_config.generation = nextGeneration;
 
-	wil::unique_cotaskmem_string urlStr;
-	UINT32 urlLen = 0;
-	HRESULT hr = attributes->GetAllocatedString(MF_VCAM_RTSP_URL, &urlStr, &urlLen);
-	if (FAILED(hr) || urlLen == 0)
-	{
-		WINTRACE(L"VCamMediaSource::SetupCameraSettings - MF_VCAM_RTSP_URL not found (hr=0x%08X), black frames", hr);
-		return S_FALSE; // Allow activation without a configured source.
-	}
-
-	wcsncpy_s(_camera_config.rtspUrl, urlStr.get(), _TRUNCATE);
+	// Missing attributes (e.g. a persistent camera activated with nothing set) fall
+	// back to 1080p30: the mapping is still created and the offline frame shown.
 	if (FAILED(attributes->GetUINT32(MF_VCAM_WIDTH, &_camera_config.width))) _camera_config.width = 1920;
 	if (FAILED(attributes->GetUINT32(MF_VCAM_HEIGHT, &_camera_config.height))) _camera_config.height = 1080;
 	if (FAILED(attributes->GetUINT32(MF_VCAM_FPS_NUM, &_camera_config.fpsNum))) _camera_config.fpsNum = 30;
@@ -107,20 +95,32 @@ HRESULT VCamMediaSource::SetupCameraSettings(IMFAttributes* attributes)
 	// opens the camera) so the app's writer can open it — creating a Global\ object
 	// needs the service's privilege, so it must happen here, not app-side. The Frame
 	// Server never opens the RTSP source itself; it only reads this channel.
-	RETURN_HR_IF(E_FAIL, !FrameChannelReader::Instance().EnsureMapped(
+	//
+	// NEVER fail activation over it. IMFVirtualCamera::Start also activates the source
+	// inside the app's own process (current Windows 11 builds), where creating a
+	// Global\ object is denied: returning an error there makes Start fail with E_FAIL
+	// (the regression from 2c35303). Without a mapping the reader serves no frame (the
+	// stream shows the offline frame) and MediaStream retries when it starts.
+	if (!FrameChannelReader::Instance().EnsureMapped(
 		_camera_config.width, _camera_config.height,
-		_camera_config.fpsNum, _camera_config.fpsDen));
-	_camera_config.valid = true;
+		_camera_config.fpsNum, _camera_config.fpsDen))
+	{
+		WINTRACE(L"VCamMediaSource::SetupCameraSettings - frame mapping not ready (not in the Frame Server, or header busy); retried on stream start");
+	}
 
-	WINTRACE(L"VCamMediaSource::SetupCameraSettings - config received: url=%s %ux%u @%u/%u gen=%llu",
-		_camera_config.rtspUrl,
+	WINTRACE(L"VCamMediaSource::SetupCameraSettings - config received: %ux%u @%u/%u",
 		_camera_config.width,
 		_camera_config.height,
 		_camera_config.fpsNum,
-		_camera_config.fpsDen,
-		_camera_config.generation);
+		_camera_config.fpsDen);
 
 	LOG_IF_FAILED(attributes->CopyAllItems(this));
+	// A camera left registered by 1.4.0 or earlier may still hand us the retired
+	// source-URL attribute (the real URL, maybe with credentials). The source's
+	// attributes are readable by any consumer: never keep it.
+	static const GUID kRetiredRtspUrl =
+		{ 0xa3c1e7b2, 0x9f4d, 0x4e82, { 0xb0, 0x61, 0xf5, 0xa2, 0x08, 0xd3, 0x6c, 0x10 } };
+	DeleteItem(kRetiredRtspUrl);
 	return ApplyRuntimeContext();
 }
 
@@ -128,12 +128,11 @@ HRESULT VCamMediaSource::ApplyRuntimeContext()
 {
 	StreamRuntimeContext context{};
 	context.config = _camera_config;
-	WINTRACE(L"VCamMediaSource::ApplyRuntimeContext - config %u x %u @ %u / %u gen=%llu format=%ls",
+	WINTRACE(L"VCamMediaSource::ApplyRuntimeContext - config %u x %u @ %u / %u format=%ls",
 		static_cast<unsigned>(context.config.width),
 		static_cast<unsigned>(context.config.height),
 		static_cast<unsigned>(context.config.fpsNum),
 		static_cast<unsigned>(context.config.fpsDen),
-		context.config.generation,
 		GUID_ToStringW(context.config.format).c_str());
 
 	for (auto& stream : _streams)
@@ -499,11 +498,6 @@ STDMETHODIMP VCamMediaSource::GetAllocatorUsage(DWORD dwOutputStreamID, DWORD* p
 }
 
 // IKsControl
-// Custom KsProperty set GUID for VCam runtime configuration.
-// Property ID 1 = RTSP URL (wide string). Must match RTCamNative/VirtualCamera.cpp.
-static const GUID KSPROPSETID_VCam_Config = { 0xc1d2e3f4, 0xa5b6, 0x47c8, { 0xd9, 0xea, 0x1b, 0x2c, 0x3d, 0x4e, 0x5f, 0x60 } };
-static const ULONG KSPROPID_VCam_RtspUrl = 1;
-
 STDMETHODIMP_(NTSTATUS) VCamMediaSource::KsProperty(PKSPROPERTY property, ULONG length, LPVOID data, ULONG dataLength, ULONG* bytesReturned)
 {
 	RETURN_HR_IF_NULL(E_POINTER, property);
@@ -511,32 +505,6 @@ STDMETHODIMP_(NTSTATUS) VCamMediaSource::KsProperty(PKSPROPERTY property, ULONG 
 	winrt::slim_lock_guard lock(_lock);
 
 	WINTRACE(L"VCamMediaSource::KsProperty prop:%s", PKSIDENTIFIER_ToString(property, length).c_str());
-
-	// Handle our custom property set: KSPROPSETID_VCam_Config / KSPROPID_VCam_RtspUrl
-	if (property->Set == KSPROPSETID_VCam_Config &&
-		property->Id == KSPROPID_VCam_RtspUrl &&
-		(property->Flags & KSPROPERTY_TYPE_SET))
-	{
-		if (data == nullptr || dataLength < sizeof(wchar_t))
-		{
-			WINTRACE(L"VCamMediaSource::KsProperty - RTSP URL: invalid buffer");
-			return HRESULT_FROM_WIN32(ERROR_INVALID_PARAMETER);
-		}
-
-		// Read the wide-string URL from the payload
-		const wchar_t* url = static_cast<const wchar_t*>(data);
-		ULONG maxChars = dataLength / sizeof(wchar_t);
-
-		// Ensure null-terminated within the buffer
-		std::wstring newUrl(url, wcsnlen(url, maxChars));
-
-		WINTRACE(L"VCamMediaSource::KsProperty - RTSP URL received: %s", newUrl.c_str());
-
-		// Runtime URL update via KsProperty not yet implemented.
-		// Config is passed at Start() time via IMFVirtualCamera attributes.
-		*bytesReturned = 0;
-		return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
-	}
 
 	return HRESULT_FROM_WIN32(ERROR_SET_NOT_FOUND);
 }

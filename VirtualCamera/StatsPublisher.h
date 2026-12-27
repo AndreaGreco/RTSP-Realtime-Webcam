@@ -2,12 +2,12 @@
 #include "..\Shared\VCamStats.h"
 
 // Publishes live Frame-Server-side stats (RX/render/drop counters, drift,
-// last copy cost, HW acceleration state) into the cross-session shared memory
+// last copy cost) into the cross-session shared memory
 // section defined in Shared/VCamStats.h, so the app process can display them
 // without any RPC/COM round-trip into the Frame Server. See that header for
 // the full rationale (Global\ namespace, DACL, seqlock).
 //
-// Singleton, same pattern as RtspSessionManager::Instance(). The mapping is
+// Singleton, same pattern as FrameChannelReader::Instance(). The mapping is
 // created lazily on the first Publish() call and lives for the DLL's
 // lifetime; there is no explicit teardown. A stale mapping from a finished
 // session is harmless — a reader can tell it is stale because updatedTickMs

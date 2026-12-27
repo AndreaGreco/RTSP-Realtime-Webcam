@@ -126,9 +126,6 @@
   <data name="Button_StopPreview" xml:space="preserve">
     <value>Vorschau stoppen</value>
   </data>
-  <data name="Button_Browse" xml:space="preserve">
-    <value>Durchsuchen</value>
-  </data>
   <data name="Button_StartVCam" xml:space="preserve">
     <value>VCam starten</value>
   </data>
@@ -211,7 +208,7 @@
     <value>GetVideoStreamInfo hat keine Videostreams zurückgegeben.</value>
   </data>
   <data name="Probe_COM_Message" xml:space="preserve">
-    <value>Media Foundation hat das Öffnen der Quelle abgelehnt.</value>
+    <value>Das Ã–ffnen der Quelle ist mit einem Systemfehler fehlgeschlagen.</value>
   </data>
   <data name="Probe_SEH_Message" xml:space="preserve">
     <value>Die native Komponente hat während der Prüfung einen internen Fehler ausgelöst.</value>
@@ -238,7 +235,7 @@
     <value>Windows hat die Registrierung der virtuellen Kamera nicht akzeptiert.</value>
   </data>
   <data name="VirtualCamera_RegisterFail_Details" xml:space="preserve">
-    <value>Stellen Sie sicher, dass VCamSampleSource.dll registriert ist, das System virtuelle Kameras unterstützt und Media Foundation verfügbar ist.</value>
+    <value>Stellen Sie sicher, dass die App korrekt installiert ist (die Komponente der virtuellen Kamera, VirtualCamera.dll, muss registriert sein) und dass diese Windows-Version virtuelle Kameras unterstÃ¼tzt (Windows 11).</value>
   </data>
   <data name="VirtualCamera_StartFail_Title" xml:space="preserve">
     <value>Start der virtuellen Kamera fehlgeschlagen</value>
@@ -247,7 +244,7 @@
     <value>Die virtuelle Kamera wurde registriert, konnte aber nicht gestartet werden.</value>
   </data>
   <data name="VirtualCamera_StartFail_Details" xml:space="preserve">
-    <value>Mögliche Ursachen: RTSP-Stream nicht verfügbar, ausgehandeltes Format nicht unterstützt oder interner Media-Foundation-Fehler.</value>
+    <value>Windows hat die virtuelle Kamera nicht gestartet. Versuchen Sie es erneut; wenn es weiterhin fehlschlÃ¤gt, installieren Sie die App neu oder starten Sie Windows neu. Der Code unten bezeichnet den Fehler.</value>
   </data>
   <data name="Info_Title" xml:space="preserve">
     <value>Information</value>
@@ -372,7 +369,7 @@ Quellcode und Lizenz: siehe Projekt-Repository.</value>
     <value>Wie lange am RTSP-Socket gewartet wird, bevor aufgegeben wird (Millisekunden).</value>
   </data>
   <data name="OptHelp_sockettimeout_Body" xml:space="preserve">
-    <value>Entspricht stimeout von FFmpeg. Begrenzt, wie lange eine hängende Verbindung blockiert, bevor die Engine erneut versucht, und wie lange ein toter UDP-Versuch wartet, bevor Auto auf TCP wechselt. Zu niedrig kann eine langsame, aber lebende Quelle abbrechen; zu hoch lässt eine wirklich tote Quelle länger hängen, bevor neu verbunden wird.</value>
+    <value>Entspricht der RTSP-Option timeout von FFmpeg. Begrenzt, wie lange eine hÃ¤ngende Verbindung blockiert, bevor die Engine erneut versucht, und wie lange ein toter UDP-Versuch wartet, bevor Auto auf TCP wechselt. Zu niedrig kann eine langsame, aber lebende Quelle abbrechen; zu hoch lÃ¤sst eine wirklich tote Quelle lÃ¤nger hÃ¤ngen, bevor neu verbunden wird.</value>
   </data>
   <data name="OptHelp_reorder_Tip" xml:space="preserve">
     <value>Wie viele nicht in der Reihenfolge eintreffende RTP-Pakete gehalten werden, bevor sie verworfen werden.</value>

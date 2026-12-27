@@ -2,7 +2,7 @@
 #include "..\Shared\VCamFrameChannel.h"
 
 // Reader side of the FFmpeg frame channel (Shared/VCamFrameChannel.h), running in
-// the Frame Server (VCamSampleSource.dll inside svchost.exe). It CREATES the
+// the Frame Server (VirtualCamera.dll inside svchost.exe). It CREATES the
 // Global\ mapping — a service holds SeCreateGlobalPrivilege and a non-elevated
 // user does not, so even though the app is the writer, the reader must own the
 // creation (same "service creates, app opens" shape as StatsPublisher). The
@@ -10,8 +10,8 @@
 // stream geometry is stamped into the header, so the section can outlive a session
 // and be reused across resolution changes without a resize.
 //
-// Singleton, same pattern as StatsPublisher / RtspSessionManager::Instance().
-// Created lazily by VCamMediaSource when the FFmpeg engine is selected; never torn
+// Singleton, same pattern as StatsPublisher::Instance().
+// Created by VCamMediaSource::SetupCameraSettings on activation; never torn
 // down explicitly. MediaStream::RequestSample reads the latest frame from it.
 class FrameChannelReader
 {
@@ -21,10 +21,16 @@ public:
 	// Creates the mapping on first use and stamps the given geometry into the header.
 	// Once mapped, always re-stamps the header (resets latestSlot/heartbeat/counters)
 	// so a previous session's frame never looks fresh. Returns false (with a WINTRACE
-	// breadcrumb) if creation failed.
+	// breadcrumb) if creation or the stamp failed; the reader then serves no frame
+	// (IsReady false) until a later call succeeds.
+	//
+	// Fails by design outside the Frame Server: IMFVirtualCamera::Start also activates
+	// the source inside the CALLER's process (the app), where a non-elevated user
+	// lacks SeCreateGlobalPrivilege. Callers must not fail activation over it.
 	bool EnsureMapped(uint32_t width, uint32_t height, uint32_t fpsNum, uint32_t fpsDen);
 
-	bool IsMapped() const { return _header != nullptr; }
+	// Mapped and stamped for the current activation: frames may be read.
+	bool IsReady() const { return _ready.load(std::memory_order_acquire); }
 
 	// Auto-reset Global\ event the app signals after each publish (VCAM_FRAMES_EVENT_NAME),
 	// created alongside the mapping. nullptr if creation failed — it is an optimization,
@@ -56,4 +62,5 @@ private:
 	HANDLE _mapping = nullptr;
 	VCamFrameChannelHeader* _header = nullptr;
 	HANDLE _frameReadyEvent = nullptr;
+	std::atomic<bool> _ready{ false }; // last EnsureMapped created/stamped the header
 };

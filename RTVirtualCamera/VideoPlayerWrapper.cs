@@ -90,9 +90,6 @@ namespace RTVirtualCamera
         [DllImport("RTCamNative.dll")]
         private static extern void DestroyVideoPlayer(IntPtr player);
 
-        [DllImport("kernel32.dll")]
-        private static extern uint GetLastError();
-
         [DllImport("RTCamNative.dll", CharSet = CharSet.Unicode)]
         private static extern void SetVideoPath(IntPtr player, string path);
 
@@ -142,7 +139,6 @@ namespace RTVirtualCamera
         [DllImport("RTCamNative.dll")]
         private static extern int GetConnectionState(IntPtr player, out uint attempt, out uint disconnects, out int lastError);
 
-        public uint LastWin32Error { get; private set; }
 
         public VideoPlayerWrapper()
         {
@@ -286,7 +282,6 @@ namespace RTVirtualCamera
                 throw new ObjectDisposedException(nameof(VideoPlayerWrapper));
 
             int result = InitializePlayer(playerInstance);
-            LastWin32Error = GetLastError();
             return result == 0;
         }
 
@@ -296,7 +291,6 @@ namespace RTVirtualCamera
                 throw new ObjectDisposedException(nameof(VideoPlayerWrapper));
 
             int result = PlayVideo(playerInstance);
-            LastWin32Error = GetLastError();
             return result == 0;
         }
 
@@ -306,7 +300,6 @@ namespace RTVirtualCamera
                 throw new ObjectDisposedException(nameof(VideoPlayerWrapper));
 
             int result = PauseVideo(playerInstance);
-            LastWin32Error = GetLastError();
             return result == 0;
         }
 
@@ -316,7 +309,6 @@ namespace RTVirtualCamera
                 throw new ObjectDisposedException(nameof(VideoPlayerWrapper));
 
             int result = StopVideo(playerInstance);
-            LastWin32Error = GetLastError();
             return result == 0;
         }
 

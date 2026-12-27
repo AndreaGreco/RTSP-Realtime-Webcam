@@ -126,9 +126,6 @@
   <data name="Button_StopPreview" xml:space="preserve">
     <value>Stop Preview</value>
   </data>
-  <data name="Button_Browse" xml:space="preserve">
-    <value>Browse</value>
-  </data>
   <data name="Button_StartVCam" xml:space="preserve">
     <value>Start</value>
   </data>
@@ -211,7 +208,7 @@
     <value>GetVideoStreamInfo returned no video streams.</value>
   </data>
   <data name="Probe_COM_Message" xml:space="preserve">
-    <value>Media Foundation rejected opening the source.</value>
+    <value>Opening the source failed with a system error.</value>
   </data>
   <data name="Probe_SEH_Message" xml:space="preserve">
     <value>The native component raised an internal error during probing.</value>
@@ -238,7 +235,7 @@
     <value>Windows did not accept the virtual camera registration.</value>
   </data>
   <data name="VirtualCamera_RegisterFail_Details" xml:space="preserve">
-    <value>Verify that VCamSampleSource.dll is registered, the system supports virtual cameras, and Media Foundation is available.</value>
+    <value>Verify that the app is installed correctly (the virtual camera component VirtualCamera.dll must be registered) and that this Windows version supports virtual cameras (Windows 11).</value>
   </data>
   <data name="VirtualCamera_StartFail_Title" xml:space="preserve">
     <value>Virtual camera start failed</value>
@@ -247,7 +244,7 @@
     <value>The virtual camera was registered but failed to start.</value>
   </data>
   <data name="VirtualCamera_StartFail_Details" xml:space="preserve">
-    <value>Possible causes: RTSP stream unavailable, negotiated format unsupported, or internal Media Foundation error.</value>
+    <value>Windows did not start the virtual camera. Try again; if it keeps failing, reinstall the app or restart Windows. The code below identifies the error.</value>
   </data>
   <data name="Info_Title" xml:space="preserve">
     <value>Information</value>
@@ -372,7 +369,7 @@ Source code and license: see the project repository.</value>
     <value>How long to wait on the RTSP socket before giving up (milliseconds).</value>
   </data>
   <data name="OptHelp_sockettimeout_Body" xml:space="preserve">
-    <value>Maps to FFmpeg's stimeout. Bounds how long a stalled connection blocks before the engine retries, and how long a dead UDP attempt waits before Auto falls back to TCP. Too low can abort a slow-but-alive source; too high makes a truly dead source hang longer before reconnecting.</value>
+    <value>Maps to FFmpeg&apos;s RTSP timeout option. Bounds how long a stalled connection blocks before the engine retries, and how long a dead UDP attempt waits before Auto falls back to TCP. Too low can abort a slow-but-alive source; too high makes a truly dead source hang longer before reconnecting.</value>
   </data>
   <data name="OptHelp_reorder_Tip" xml:space="preserve">
     <value>How many out-of-order RTP packets to hold before dropping them.</value>

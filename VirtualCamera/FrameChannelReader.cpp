@@ -75,6 +75,9 @@ bool FrameChannelReader::EnsureMapped(uint32_t width, uint32_t height, uint32_t 
 {
 	static winrt::slim_mutex activationLock;
 	winrt::slim_lock_guard lock(activationLock);
+	// Not ready until this activation's stamp succeeds: a failed re-stamp must not let
+	// the previous session's frame be served as fresh.
+	_ready.store(false, std::memory_order_release);
 	if (!VCamFrameChannel_ValidGeometry(width, height))
 	{
 		WINTRACE(L"FrameChannelReader::EnsureMapped - geometry %ux%u out of range", width, height);
@@ -129,6 +132,7 @@ bool FrameChannelReader::EnsureMapped(uint32_t width, uint32_t height, uint32_t 
 		if (!stampHeader(_header))
 			return false;
 		EnsureFrameReadyEvent(); // no-op if already created; retries a past failure
+		_ready.store(true, std::memory_order_release);
 		return true;
 	}
 
@@ -170,13 +174,14 @@ bool FrameChannelReader::EnsureMapped(uint32_t width, uint32_t height, uint32_t 
 	WINTRACE(L"FrameChannelReader::EnsureMapped - mapping ready %ux%u (reused existing=%d)",
 		width, height, createErr == ERROR_ALREADY_EXISTS);
 	EnsureFrameReadyEvent();
+	_ready.store(true, std::memory_order_release);
 	return true;
 }
 
 bool FrameChannelReader::AcquireLatest(const uint8_t** ppSlot, uint32_t* width, uint32_t* height, uint32_t* stride,
                                        uint64_t* frameSeq, uint64_t* framesWritten, uint64_t* heartbeatTickMs)
 {
-	if (!_header || !ppSlot)
+	if (!IsReady() || !_header || !ppSlot)
 		return false;
 
 	VCamFrameChannelHeader snapshot{};
@@ -197,7 +202,7 @@ bool FrameChannelReader::IsSlotStillValid(uint64_t acquiredFrameSeq) const
 {
 	std::atomic_thread_fence(std::memory_order_acquire);
 	VCamFrameChannelHeader snapshot{};
-	return _header && VCamFrameChannel_Snapshot(_header, snapshot)
+	return IsReady() && _header && VCamFrameChannel_Snapshot(_header, snapshot)
 		&& snapshot.latestSlot >= 0
 		&& snapshot.frameSeq - acquiredFrameSeq < VCAM_FRAMES_SLOT_COUNT - 1;
 }

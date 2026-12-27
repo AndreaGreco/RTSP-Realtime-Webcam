@@ -108,15 +108,6 @@ namespace RTVirtualCamera.Properties {
         }
         
         /// <summary>
-        ///   Cerca una stringa localizzata simile a Browse.
-        /// </summary>
-        internal static string Button_Browse {
-            get {
-                return ResourceManager.GetString("Button_Browse", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Cerca una stringa localizzata simile a Close.
         /// </summary>
         internal static string Button_Close {
@@ -468,7 +459,7 @@ namespace RTVirtualCamera.Properties {
         }
         
         /// <summary>
-        ///   Cerca una stringa localizzata simile a Maps to FFmpeg&apos;s stimeout. Bounds how long a stalled connection blocks before the engine retries, and how long a dead UDP attempt waits before Auto falls back to TCP. Too low can abort a slow-but-alive source; too high makes a truly dead source hang longer before reconnecting..
+        ///   Cerca una stringa localizzata simile a Maps to FFmpeg&apos;s RTSP timeout option. Bounds how long a stalled connection blocks before the engine retries, and how long a dead UDP attempt waits before Auto falls back to TCP. Too low can abort a slow-but-alive source; too high makes a truly dead source hang longer before reconnecting..
         /// </summary>
         internal static string OptHelp_sockettimeout_Body {
             get {
@@ -612,7 +603,7 @@ namespace RTVirtualCamera.Properties {
         }
         
         /// <summary>
-        ///   Cerca una stringa localizzata simile a Media Foundation rejected opening the source..
+        ///   Cerca una stringa localizzata simile a Opening the source failed with a system error..
         /// </summary>
         internal static string Probe_COM_Message {
             get {
@@ -923,33 +914,6 @@ namespace RTVirtualCamera.Properties {
         internal static string Settings_AutoStart {
             get {
                 return ResourceManager.GetString("Settings_AutoStart", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Cerca una stringa localizzata simile a FFmpeg (user-space — live only while the app is open).
-        /// </summary>
-        internal static string Settings_Engine_Ffmpeg {
-            get {
-                return ResourceManager.GetString("Settings_Engine_Ffmpeg", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Cerca una stringa localizzata simile a Media Foundation (Frame Server — works with the app closed).
-        /// </summary>
-        internal static string Settings_Engine_MediaFoundation {
-            get {
-                return ResourceManager.GetString("Settings_Engine_MediaFoundation", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Cerca una stringa localizzata simile a Receive engine.
-        /// </summary>
-        internal static string Settings_EngineSection {
-            get {
-                return ResourceManager.GetString("Settings_EngineSection", resourceCulture);
             }
         }
         
@@ -1287,7 +1251,7 @@ namespace RTVirtualCamera.Properties {
         }
         
         /// <summary>
-        ///   Cerca una stringa localizzata simile a Verify that VCamSampleSource.dll is registered, the system supports virtual cameras, and Media Foundation is available..
+        ///   Cerca una stringa localizzata simile a Verify that the app is installed correctly (the virtual camera component VirtualCamera.dll must be registered) and that this Windows version supports virtual cameras (Windows 11)..
         /// </summary>
         internal static string VirtualCamera_RegisterFail_Details {
             get {
@@ -1314,7 +1278,7 @@ namespace RTVirtualCamera.Properties {
         }
         
         /// <summary>
-        ///   Cerca una stringa localizzata simile a Possible causes: RTSP stream unavailable, negotiated format unsupported, or internal Media Foundation error..
+        ///   Cerca una stringa localizzata simile a Windows did not start the virtual camera. Try again; if it keeps failing, reinstall the app or restart Windows. The code below identifies the error..
         /// </summary>
         internal static string VirtualCamera_StartFail_Details {
             get {

@@ -238,7 +238,6 @@
     <ClInclude Include="EnumNames.h" />
     <ClInclude Include="FrameGenerator.h" />
     <ClInclude Include="framework.h" />
-    <ClInclude Include="IVCamConfiguration.h" />
     <ClInclude Include="StatsPublisher.h" />
     <ClInclude Include="FrameChannelReader.h" />
     <ClInclude Include="VCamMediaSource.h" />

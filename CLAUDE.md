@@ -107,8 +107,8 @@ space and is an accepted trade-off.
 ### Virtual camera lifecycle (detailed)
 
 1. App calls `MFCreateVirtualCamera()` — registers the camera in the system, DLL not yet loaded.
-2. App calls `IMFVirtualCamera::SetString(MF_VCAM_RTSP_URL, L"configured")` (a non-empty marker, **never the real URL**: it may contain credentials and the attributes leave the app) and `SetUINT32(...)` for width/height/fps — stored in the MF attributes bag.
-3. App calls `IMFVirtualCamera::Start()` — Frame Server loads the DLL, calls `Activator::ActivateObject()` → `SetupCameraSettings()` (which **creates** the frame mapping) → `Initialize()`.
+2. App calls `IMFVirtualCamera::SetUINT32(...)` for width/height/fps/overlay and `SetString(MF_VCAM_OFFLINE_IMAGE, ...)` — stored in the MF attributes bag. **Never the source URL**: the Frame Server does not need it and it may contain credentials (the old `MF_VCAM_RTSP_URL` attribute is retired, see invariants).
+3. App calls `IMFVirtualCamera::Start()` — Windows first activates the source **inside the app process** (it loads `VirtualCamera.dll` there; creating the `Global\` mapping fails, which must not fail activation), then the Frame Server loads the DLL, calls `Activator::ActivateObject()` → `SetupCameraSettings()` (which **creates** the frame mapping) → `Initialize()`.
 4. App calls `VCam_StartFfmpegProducer(url,w,h,…)` — the user-space `FfmpegRtspSource` opens the RTSP URL, decodes, and starts writing NV12 into the frame mapping via `FrameChannelWriter` (retrying `OpenFileMappingW` until the mapping exists).
 5. When a consumer (Zoom) opens the camera, `MediaStream::RequestSample()` is called ~30x/sec; it reads the latest frame from `FrameChannelReader` and copies it into the allocated sample (or a synthetic frame if the producer heartbeat is stale).
 6. On stop: `VCam_StopFfmpegProducer()` joins the decode thread; `VCamMediaSource::Stop()`/`Shutdown()` tear down the streams. A **persistent** camera (below) is not stopped/removed: the app only detaches from it.
@@ -238,7 +238,7 @@ Design points:
 
 The decode loop opens RTSP with low-latency demux options: `rtsp_transport` and
 `reorder_queue_size` (default 8) come from the user settings (see "User-tunable engine options"
-below), plus the fixed `max_delay=0`, `fflags=nobuffer+discardcorrupt`, `flags=low_delay`,
+below), as do `max_delay` and the UDP `buffer_size`; fixed: `fflags=nobuffer+discardcorrupt`, `flags=low_delay`,
 `avioflags=direct`, `analyzeduration=0`, and the decoder with `AV_CODEC_FLAG_LOW_DELAY` +
 `FF_THREAD_SLICE` with `thread_count = 0` (auto — libavcodec's default of 1 would leave slice
 threading idle; slice threads add no latency). The producer's scaler uses `SWS_FAST_BILINEAR`
@@ -317,6 +317,8 @@ dialog changes a value.
 | `HardwareDecode` | `SetHardwareDecodeEnabled` | (d3d11va device) | off ⇒ software decode |
 | `SocketTimeoutMs` | `SetSocketTimeoutMs` | `timeout` (µs) | also the read-watchdog period: bounds a silent connection, the UDP→TCP fallback wait, and the probe |
 | `ReorderQueueSize` | `SetReorderQueueSize` | `reorder_queue_size` | RTP jitter buffer depth (packets) |
+| `UdpBufferSize` | `SetUdpBufferSize` | `buffer_size` | UDP socket receive buffer (bytes) |
+| `MaxDelayMs` | `SetMaxDelayMs` | `max_delay` (µs) | demuxer reorder delay; 0 = lowest latency |
 | `LatencyCapMs` | `SetMaxLagMs` | (own resync) | resync-to-live threshold |
 
 **Active transport (the real one).** libav's `udp+tcp` mask hides which lower transport actually
@@ -409,7 +411,8 @@ Notes:
 ## Critical invariants
 
 - **CLSID** `{3CAD447D-F283-4AF4-A3B2-6F5363309F52}` must match in `VirtualCamera/`, `RTCamNative/`, and the registry. Never change it in only one place.
-- **Attribute GUIDs** (`MF_VCAM_RTSP_URL`, `MF_VCAM_WIDTH`, `MF_VCAM_HEIGHT`, `MF_VCAM_FPS_NUM`, `MF_VCAM_FPS_DEN`) are defined in `Shared/VCamConfig.h` and included by both C++ projects — single definition.
+- **Attribute GUIDs** (`MF_VCAM_WIDTH`, `MF_VCAM_HEIGHT`, `MF_VCAM_FPS_NUM`, `MF_VCAM_FPS_DEN`, `MF_VCAM_OVERLAY`, `MF_VCAM_OFFLINE_IMAGE`) are defined in `Shared/VCamConfig.h` and included by both C++ projects — single definition. Retired GUIDs are listed there and must never be reused (`{A3C1E7B2-…}` was the source URL; the DLL deletes it from its own attributes in case a camera left by 1.4.0 still carries the real URL).
+- **`IMFVirtualCamera::Start` also activates the source in the CALLER's process** (current Windows 11 builds, before the Frame Server): `Activator::ActivateObject` / `SetupCameraSettings` run inside `RTVirtualCamera.exe` as the interactive user, where creating any `Global\` object is denied. Activation must therefore **never fail** over the frame mapping or the frame-ready event: a failed `FrameChannelReader::EnsureMapped` is traced and ignored, the reader then serves no frame (`IsReady()` false → offline frame) and `MediaStream::StartTransition` retries. Returning an error there makes `Start` fail with `E_FAIL` (0x80004005) and nothing shows in the Frame Server trace (the regression of 2c35303).
 - **Config attrs must be set BEFORE `IMFVirtualCamera::Start()`**. The Frame Server reads them in `Activator::ActivateObject()` → `SetupCameraSettings()`. Attributes set after `Start()` are not re-read.
 - **`SetBlob` is NOT reliably forwarded** by the Frame Server to `Initialize()`. Only `SetString` and `SetUINT32` are safe — hence individual attribute calls.
 - **DLL path constraint**: `VirtualCamera.dll` must be in a publicly accessible folder (not under `C:\Users\...`), because the Frame Server runs as Local Service.

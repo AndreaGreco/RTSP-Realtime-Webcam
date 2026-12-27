@@ -5,15 +5,13 @@
 #include <cstddef>
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Cross-process FRAME (pixel) channel for the FFmpeg receive engine.
+// Cross-process FRAME (pixel) channel of the FFmpeg receive engine.
 //
-// Unlike the Media Foundation engine — where the Frame Server opens the RTSP
-// source itself and never shares pixels — the FFmpeg engine decodes in the app
-// process (RTCamNative, user-space, libav) and streams NV12 frames to the Frame
-// Server (VCamSampleSource.dll inside svchost.exe) through this shared-memory
-// section. The Frame Server then copies the latest frame into the consumer's
-// sample in MediaStream::RequestSample, exactly like the MF path does with a
-// frame from RtspSessionManager. See CLAUDE.md "Two receive engines".
+// The app decodes the source in its own process (RTCamNative, user-space, libav)
+// and streams NV12 frames to the Frame Server (VirtualCamera.dll inside
+// svchost.exe) through this shared-memory section; the Frame Server never opens
+// the source. It copies the latest frame into the consumer's sample in
+// MediaStream (CopyFrameChannelFrame). See CLAUDE.md "The FFmpeg receive path".
 //
 // Direction is REVERSED vs the stats channel (Shared/VCamStats.h): here the app
 // is the writer and the Frame Server is the reader. But creating a "Global\"
@@ -84,7 +82,7 @@ struct VCamFrameChannelHeader
 	uint32_t slotCount;              // VCAM_FRAMES_SLOT_COUNT
 	uint32_t bytesPerSlot;           // size of one slot = stride * height * 3 / 2 rounded up to a page (VCamFrameChannel_SlotBytes)
 	volatile long latestSlot;        // index [0..slotCount) of the most recently fully-written slot; -1 = none yet
-	uint64_t frameSeq;               // bumped once per genuinely new frame; reader tells fresh from re-serve (like RtspFrameSnapshot::frameSeq)
+	uint64_t frameSeq;               // bumped once per genuinely new frame; reader tells fresh from re-serve
 	uint64_t producerHeartbeatTickMs;// GetTickCount64() in the app process at the last write; reader treats a stale value as "producer gone" and shows the synthetic frame
 	uint64_t framesWritten;          // cumulative frames the writer has published (feeds rxFrames-style stats)
 	// NV12 slots start at VCAM_FRAMES_HEADER_BYTES: slotCount * bytesPerSlot bytes.

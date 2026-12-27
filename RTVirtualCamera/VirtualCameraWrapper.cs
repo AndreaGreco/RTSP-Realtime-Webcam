@@ -6,19 +6,16 @@ namespace RTVirtualCamera
     /// <summary>
     /// Mirror of Shared/VCamConfig.h — must match byte-for-byte (x64, no packing surprises).
     /// Filled by the C# app after probing the RTSP source and passed to the Frame Server
-    /// via IMFVirtualCamera attributes before Start().
+    /// via IMFVirtualCamera attributes before Start(). No URL: the Frame Server never
+    /// opens the source (the app does, with FFmpeg) and must not see the credentials.
     /// </summary>
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    [StructLayout(LayoutKind.Sequential)]
     public struct VCamConfig
     {
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 512)]
-        public string RtspUrl;   // RTSP source URL
-
-        public uint Width;       // video width  in pixels (0 = use RTSP native)
-        public uint Height;      // video height in pixels (0 = use RTSP native)
+        public uint Width;       // video width  in pixels
+        public uint Height;      // video height in pixels
         public uint FpsNum;      // frame-rate numerator   (0 = default 30)
         public uint FpsDen;      // frame-rate denominator (0 = default 1)
-        public Guid Format;      // preferred output subtype (Guid.Empty = NV12 auto)
         public uint Overlay;     // diagnostic frame-counter overlay: 0 = off, 1 = on
     }
 
@@ -56,13 +53,13 @@ namespace RTVirtualCamera
                                       // (still delivered — this is a count only, not an actual decline; see
                                       // CLAUDE.md "renderedFrames vs declinedFrames vs rxFrames")
         public double driftMs;       // reserved, use ProducerStats for drift
-        public double lastCopyMs;    // cost of the last frame copy (GPU or CPU path)
+        public double lastCopyMs;    // cost of the last frame-channel copy (always CPU)
         public uint width;
         public uint height;
         public uint fpsNum;
         public uint fpsDen;
-        public uint hwAccelCapable;  // 1 = a D3D11 device manager was wired up (GPU path can engage)
-        public uint hwAccelActive;   // 1 = the last copy actually used the GPU zero-copy path
+        public uint hwAccelCapable;  // always 0 (removed GPU zero-copy path); kept for wire compatibility
+        public uint hwAccelActive;   // always 0 (removed GPU zero-copy path); kept for wire compatibility
     }
 
     // RTCamNative/FfmpegRtspSource.h, independent of the Frame Server mapping.
@@ -86,8 +83,6 @@ namespace RTVirtualCamera
         public uint Height;
         public uint FpsNum;
         public uint FpsDen;
-        public bool HwAccelCapable;
-        public bool HwAccelActive;
     }
 
     /// <summary>
@@ -129,9 +124,6 @@ namespace RTVirtualCamera
 
         [DllImport("RTCamNative.dll", CallingConvention = CallingConvention.Cdecl)]
         private static extern void DestroyVirtualCamera(IntPtr vcam);
-
-        [DllImport("kernel32.dll")]
-        private static extern uint GetLastError();
 
         [DllImport("RTCamNative.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
         private static extern void SetVirtualCameraName(IntPtr vcam, string name);
@@ -349,7 +341,9 @@ namespace RTVirtualCamera
         private long prevFrameServerStatsMs = 0;
         private bool hasPrevFrameServerStats = false;
 
-        public uint LastWin32Error { get; private set; }
+        /// <summary>HRESULT of the last Register/Start/Restart (0 = success). Stop and
+        /// Unregister leave it alone, so a cleanup after a failed Start keeps its code.</summary>
+        public int LastHResult { get; private set; }
 
         public VirtualCameraWrapper()
         {
@@ -368,7 +362,7 @@ namespace RTVirtualCamera
         }
 
         /// <summary>
-        /// Sets the full camera configuration (URL, resolution, fps, format).
+        /// Sets the camera configuration (resolution, fps, overlay) sent as MF attributes.
         /// Must be called before Register().
         /// </summary>
         public void SetConfig(VCamConfig config)
@@ -399,7 +393,7 @@ namespace RTVirtualCamera
             if (disposed) throw new ObjectDisposedException(nameof(VirtualCameraWrapper));
             if (vcamHandle == IntPtr.Zero) return false;
             int result = RestartVCam(vcamHandle);
-            LastWin32Error = GetLastError();
+            LastHResult = result;
             return result == 0;
         }
 
@@ -408,7 +402,7 @@ namespace RTVirtualCamera
             if (disposed) throw new ObjectDisposedException(nameof(VirtualCameraWrapper));
             if (vcamHandle == IntPtr.Zero) return false;
             int result = RegisterVCam(vcamHandle);
-            LastWin32Error = GetLastError();
+            LastHResult = result;
             return result == 0;
         }
 
@@ -417,7 +411,7 @@ namespace RTVirtualCamera
             if (disposed) throw new ObjectDisposedException(nameof(VirtualCameraWrapper));
             if (vcamHandle == IntPtr.Zero) return false;
             int result = StartVCam(vcamHandle);
-            LastWin32Error = GetLastError();
+            LastHResult = result;
             return result == 0;
         }
 
@@ -426,7 +420,6 @@ namespace RTVirtualCamera
             if (disposed) throw new ObjectDisposedException(nameof(VirtualCameraWrapper));
             if (vcamHandle == IntPtr.Zero) return false;
             int result = StopVCam(vcamHandle);
-            LastWin32Error = GetLastError();
             return result == 0;
         }
 
@@ -435,7 +428,6 @@ namespace RTVirtualCamera
             if (disposed) throw new ObjectDisposedException(nameof(VirtualCameraWrapper));
             if (vcamHandle == IntPtr.Zero) return false;
             int result = UnregisterVCam(vcamHandle);
-            LastWin32Error = GetLastError();
             return result == 0;
         }
 
@@ -551,8 +543,6 @@ namespace RTVirtualCamera
             rates.Height = now.height;
             rates.FpsNum = now.fpsNum;
             rates.FpsDen = now.fpsDen;
-            rates.HwAccelCapable = now.hwAccelCapable != 0;
-            rates.HwAccelActive = now.hwAccelActive != 0;
 
             ulong nowTickMs64 = (ulong)Environment.TickCount64;
             rates.Stale = nowTickMs64 > now.updatedTickMs && (nowTickMs64 - now.updatedTickMs) > StaleAfterMs;
