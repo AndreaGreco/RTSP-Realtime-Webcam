@@ -12,6 +12,7 @@ namespace RTVirtualCamera
         public About()
         {
             InitializeComponent();
+            AppIcon.Apply(this);
         }
 
         private void About_Load(object sender, EventArgs e)
@@ -26,18 +27,11 @@ namespace RTVirtualCamera
                 VirtualCameraWrapper.GetFfmpegVersion() ?? "?");
             closeButton.Text = AppStrings.Get("Button_Close");
 
-            // Pull the icon straight out of the running exe (the one embedded via
-            // ApplicationIcon/Resources/icon.ico) instead of shipping a second,
-            // separately-maintained copy of the image as a form resource.
+            // The app icon (AppIcon.cs, same file as ApplicationIcon) at the box's own size,
+            // from the matching .ico frame instead of a 32 px one stretched to 48.
             try
             {
-                using (Icon exeIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath))
-                {
-                    if (exeIcon != null)
-                    {
-                        appIconBox.Image = exeIcon.ToBitmap();
-                    }
-                }
+                appIconBox.Image = AppIcon.ToBitmap(appIconBox.Width);
             }
             catch
             {

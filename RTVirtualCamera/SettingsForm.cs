@@ -19,6 +19,7 @@ namespace RTVirtualCamera
         public SettingsForm()
         {
             InitializeComponent();
+            AppIcon.Apply(this);
         }
 
         private sealed class LanguageOption

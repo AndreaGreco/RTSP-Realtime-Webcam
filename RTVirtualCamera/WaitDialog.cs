@@ -46,6 +46,7 @@ namespace RTVirtualCamera
             MinimizeBox = false;
             MaximizeBox = false;
             ShowInTaskbar = false;
+            AppIcon.Apply(this);
             StartPosition = FormStartPosition.CenterParent;
             ClientSize = new Size(380, 118);
 

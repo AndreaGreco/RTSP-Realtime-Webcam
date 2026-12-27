@@ -55,7 +55,6 @@ namespace RTVirtualCamera
             ListViewItem listViewItem21 = new ListViewItem(new string[] { "Persi (fps)", "—" }, -1, SystemColors.WindowText, SystemColors.Window, new Font("Segoe UI", 9F));
             ListViewItem listViewItem22 = new ListViewItem(new string[] { "Elaborazione (ms)", "—" }, -1, SystemColors.WindowText, SystemColors.Window, new Font("Segoe UI", 9F));
             ListViewItem listViewItem23 = new ListViewItem(new string[] { "Drift (ms)", "—" }, -1, SystemColors.WindowText, SystemColors.Window, new Font("Segoe UI", 9F));
-            System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(MainForm));
             menuStrip1 = new MenuStrip();
             fileToolStripMenuItem = new ToolStripMenuItem();
             clearHistoryToolStripMenuItem = new ToolStripMenuItem();
@@ -379,7 +378,6 @@ namespace RTVirtualCamera
             Controls.Add(tableLayoutPanel1);
             Controls.Add(statsPanel);
             Controls.Add(menuStrip1);
-            Icon = (Icon)resources.GetObject("$this.Icon");
             MainMenuStrip = menuStrip1;
             Margin = new Padding(4, 3, 4, 3);
             MinimumSize = new Size(940, 560);

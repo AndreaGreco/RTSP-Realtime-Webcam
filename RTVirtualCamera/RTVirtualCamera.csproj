@@ -80,7 +80,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="Resources\Icon.ico" />
+    <!-- Same file as ApplicationIcon, embedded so every window uses it (AppIcon.cs). -->
+    <EmbeddedResource Include="Resources\Icon.ico" LogicalName="RTVirtualCamera.AppIcon.ico" />
     <Content Include="Resources\Icon.svg" />
   </ItemGroup>
 

@@ -28,6 +28,7 @@ namespace RTVirtualCamera
         public EngineGuideForm()
         {
             InitializeComponent();
+            AppIcon.Apply(this);
         }
 
         private void EngineGuideForm_Load(object sender, EventArgs e)

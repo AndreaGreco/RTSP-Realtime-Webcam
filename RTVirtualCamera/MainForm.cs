@@ -62,6 +62,7 @@ namespace RTVirtualCamera
         public MainForm()
         {
             InitializeComponent();
+            AppIcon.Apply(this);
 
             ApplyLocalizedTexts();
             InitializeVideoPlayer();
