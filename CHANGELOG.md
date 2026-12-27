@@ -9,6 +9,19 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-27
+
+Windows Hello can now be turned on, and the virtual camera starts without reconnecting to the IP camera.
+
+> **Upgrade note:** only the app changed; the virtual-camera DLL is the same as in 1.5.0, so a manual deploy needs no Frame Server restart.
+
+### Changed
+- **The virtual camera starts on the preview's connection.** If the preview is showing the same camera, *Start VCam* now takes over its open connection instead of opening new ones: no new connection to the IP camera, no wait for a keyframe, and no gap in the picture. Before, starting the camera opened two more connections (a check of the stream, then the camera's own), for a moment alongside the preview's. Without a running preview the camera connects on its own, as before, after the preview is closed: only one connection to the IP camera is ever open.
+
+### Fixed
+- **Windows Hello for the saved addresses could not be turned on.** The Windows Hello prompt opened, but the app gave up waiting for it after a fraction of a second and reported a failure, whatever was entered. It now waits for the answer.
+- **A short freeze about a second after connecting.** When the camera's clock information arrived (RTCP) the timestamps jumped, and the latency cap took the jump for seconds of delay: the picture froze until the next keyframe. The jump is now recognized and the clock re-aligned, without a freeze.
+
 ## [1.5.0] - 2026-12-27
 
 The saved camera addresses are now encrypted, the app connects to the camera faster and shows what the virtual camera is sending, stopping and removing the virtual camera finally works, and the installer can be verified.
@@ -214,7 +227,8 @@ First stable release. The receive pipeline is now a single, tunable FFmpeg user-
 - `PAUSED→RUNNING` transition (`SetStreamState`) returning `E_POINTER`.
 - Memory leak on Stop/Start cycle.
 
-[Unreleased]: https://github.com/AndreaGreco/RTSP-Realtime-Webcam/compare/1.5.0...HEAD
+[Unreleased]: https://github.com/AndreaGreco/RTSP-Realtime-Webcam/compare/1.5.1...HEAD
+[1.5.1]: https://github.com/AndreaGreco/RTSP-Realtime-Webcam/compare/1.5.0...1.5.1
 [1.5.0]: https://github.com/AndreaGreco/RTSP-Realtime-Webcam/compare/1.4.0...1.5.0
 [1.4.0]: https://github.com/AndreaGreco/RTSP-Realtime-Webcam/compare/1.3.0...1.4.0
 [1.3.0]: https://github.com/AndreaGreco/RTSP-Realtime-Webcam/compare/1.2.1...1.3.0

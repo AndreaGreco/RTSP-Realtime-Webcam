@@ -82,7 +82,7 @@ You don't have to take my word for it: the project is open source, so anyone can
 Since 1.5.0, every release carries a signed [build attestation](https://github.com/AndreaGreco/RTSP-Realtime-Webcam/attestations): proof that the MSI was built by GitHub Actions from this repository's source, and not modified since. Check it with the [GitHub CLI](https://cli.github.com/):
 
 ```powershell
-gh attestation verify RTSP-Realtime-Webcam-Setup-1.5.0.msi --repo AndreaGreco/RTSP-Realtime-Webcam
+gh attestation verify RTSP-Realtime-Webcam-Setup-1.5.1.msi --repo AndreaGreco/RTSP-Realtime-Webcam
 ```
 
 ### Uninstall
