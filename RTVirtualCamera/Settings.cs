@@ -153,6 +153,13 @@ namespace RTVirtualCamera
         public bool PersistentCameraRegistered { get; set; } = false;
         public string PersistentCameraConfig { get; set; } = string.Empty;
 
+        // Bookkeeping: true once this version has checked, one time, for a persistent
+        // camera left behind by 1.4.0 or earlier. Those versions could never remove one
+        // (Remove failed with MF_E_SHUTDOWN) yet cleared PersistentCameraRegistered, so
+        // a camera may be registered with no record of it. False in older settings
+        // files, so the check runs at the first start after the update.
+        public bool LegacyCameraCheckDone { get; set; } = false;
+
         // Image shown by the virtual camera while there is no live video (app closed,
         // camera offline). Only the original file name is kept here for the UI; the
         // Frame Server reads its own copy (VirtualCameraWrapper.GetOfflineImagePath).

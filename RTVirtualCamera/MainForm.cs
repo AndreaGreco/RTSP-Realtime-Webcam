@@ -885,10 +885,25 @@ namespace RTVirtualCamera
         // been turned off (at startup, and when the settings dialog closes). Only while the
         // camera is idle: a running persistent camera is removed by StopVirtualCameraAsync /
         // OnFormClosed instead.
+        //
+        // Also, once (Settings.LegacyCameraCheckDone): a camera left by 1.4.0 or earlier,
+        // which could not remove it and still cleared the record. Harmless when there is
+        // none: "nothing to remove" counts as removed.
         private async Task RemoveStalePersistentCameraAsync()
         {
-            if (Settings.Current.PersistentCamera || !Settings.Current.PersistentCameraRegistered
-                || isVCamRunning || isBusy)
+            if (isVCamRunning || isBusy)
+                return;
+            if (Settings.Current.PersistentCamera)
+            {
+                // The option is on: a registered camera is wanted, nothing to clean up.
+                if (!Settings.Current.LegacyCameraCheckDone)
+                {
+                    Settings.Current.LegacyCameraCheckDone = true;
+                    Settings.Current.Save();
+                }
+                return;
+            }
+            if (!Settings.Current.PersistentCameraRegistered && Settings.Current.LegacyCameraCheckDone)
                 return;
 
             BeginBusy();
@@ -899,7 +914,10 @@ namespace RTVirtualCamera
                 // Cleared only once it is gone ("nothing to remove" counts as removed):
                 // after a real failure the record stays, so the next launch retries.
                 if (removed)
-                    ClearPersistentCameraRecord();
+                {
+                    Settings.Current.LegacyCameraCheckDone = true;
+                    ClearPersistentCameraRecord(); // saves
+                }
             }
             catch (Exception ex)
             {

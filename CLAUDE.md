@@ -122,7 +122,10 @@ The next start re-creates it with the same source id (= re-attach), sets the att
 geometry/fps/overlay differ from `Settings.PersistentCameraConfig`. `Settings.PersistentCameraRegistered`
 records that a camera may be left registered; turning the option off removes it
 (`RemovePersistentVCam`: re-create with system lifetime + `Remove()`) when idle — at startup, when the
-settings dialog closes — or on stop/close of a running persistent camera. **Uninstall** always removes it:
+settings dialog closes — or on stop/close of a running persistent camera. The record is cleared only
+when the removal succeeds ("none registered", `MF_E_INVALIDREQUEST`, counts as success), so a real
+failure is retried. Once per settings file (`LegacyCameraCheckDone`) the startup removal also runs
+with no record: 1.0.0–1.4.0 could never remove the camera (no `MFStartup`) yet cleared the record. **Uninstall** always removes it:
 the MSI runs `RTVirtualCamera.exe --remove-camera` (`Program.RemoveCamera`, no UI, 30 s cap) as a
 deferred, impersonated custom action before `StopServices`, skipped on major upgrade. Impersonated
 because the camera has CurrentUser access: only the uninstalling user's camera is removed.
