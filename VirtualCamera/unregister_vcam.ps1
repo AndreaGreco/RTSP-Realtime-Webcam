@@ -62,7 +62,8 @@ Start-Sleep -Milliseconds 500
 # -- Step 2: Unregister via regsvr32 (symmetric, optional) --------------------
 Write-Step "Unregistering DLL (DllUnregisterServer)..."
 if (Test-Path $DllPath) {
-    & "$env:SystemRoot\System32\regsvr32.exe" /u /s $DllPath
+    # Start-Process -Wait: regsvr32 is a GUI exe, "&" would not wait for it.
+    Start-Process "$env:SystemRoot\System32\regsvr32.exe" -ArgumentList "/u /s `"$DllPath`"" -Wait | Out-Null
     Write-OK "regsvr32 /u attempted on $DllPath"
 } else {
     Write-Warn "DLL not found, skipping regsvr32 /u: $DllPath"

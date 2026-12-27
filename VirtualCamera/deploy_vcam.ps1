@@ -26,6 +26,16 @@ if ($env:CI -or $env:GITHUB_ACTIONS -or $env:TF_BUILD) {
     exit 0
 }
 
+# ── Resolve paths BEFORE elevating ────────────────────────────────────────────
+# The elevated process starts in C:\Windows\System32, so a relative -DllPath
+# (e.g. ".\bin\x64\Debug\VirtualCamera.dll") would no longer resolve there.
+if (-not (Test-Path -LiteralPath $DllPath -PathType Leaf)) {
+    Write-Host "  FAIL DLL not found: $DllPath (cwd: $((Get-Location).Path))" -ForegroundColor Red
+    exit 1
+}
+$DllPath   = (Resolve-Path -LiteralPath $DllPath).ProviderPath
+$DeployDir = [System.IO.Path]::GetFullPath($DeployDir)
+
 # ── Auto-elevation ────────────────────────────────────────────────────────────
 if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
     ).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))
@@ -116,7 +126,20 @@ if (-not (Test-Path $DeployDir)) {
 }
 
 $deployedDll = Join-Path $DeployDir (Split-Path $DllPath -Leaf)
-Copy-Item -Path $DllPath -Destination $deployedDll -Force
+try {
+    Copy-Item -LiteralPath $DllPath -Destination $deployedDll -Force -ErrorAction Stop
+} catch {
+    # Typically the old DLL is still loaded (Frame Server not fully stopped):
+    # registering now would silently keep the OLD binary.
+    Write-Fail "Copy failed: $($_.Exception.Message)"
+    foreach ($svc in $services) { Start-Service -Name $svc -ErrorAction SilentlyContinue }
+    exit 1
+}
+if ((Get-FileHash -LiteralPath $DllPath).Hash -ne (Get-FileHash -LiteralPath $deployedDll).Hash) {
+    Write-Fail "Deployed copy differs from $DllPath"
+    foreach ($svc in $services) { Start-Service -Name $svc -ErrorAction SilentlyContinue }
+    exit 1
+}
 Write-OK "Copied to $deployedDll"
 
 # From here on, register/unregister the DEPLOYED copy, not the build-output path.
@@ -126,8 +149,11 @@ $DllPath = $deployedDll
 Write-Step "Unregistering old DLL (ignore errors if not registered)..."
 
 $regsvr = "$env:SystemRoot\System32\regsvr32.exe"
-& $regsvr /u /s $DllPath
-Write-OK "Unregister attempted"
+# Start-Process -Wait, NOT "& $regsvr": regsvr32 is a GUI-subsystem exe, which
+# PowerShell does not wait for. The unregister (RegDeleteTree) then raced the
+# register below and could delete the key it had just written (or make it fail).
+$unreg = Start-Process $regsvr -ArgumentList "/u /s `"$DllPath`"" -Wait -PassThru
+Write-OK "Unregister attempted (exit code $($unreg.ExitCode))"
 
 Start-Sleep -Milliseconds 300
 
